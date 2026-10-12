@@ -1,0 +1,8 @@
+{"version":1,"pageKey":"intro","mode":"free","canvas":{"height":700,"background":"#f0e9f5","overflow":"visible"},"blocks":[
+{"id":"intro-label","type":"text","content":"ORIGINAL CHARACTER COMMUNITY","x":330,"y":105,"width":440,"height":42,"zIndex":4,"style":{"fontSize":14,"color":"#816d8e","background":"transparent","borderRadius":0}},
+{"id":"intro-title","type":"text","content":"NAMYU","x":280,"y":160,"width":540,"height":145,"zIndex":3,"style":{"fontSize":104,"color":"#403747","background":"transparent","borderRadius":0}},
+{"id":"intro-description","type":"text","content":"이야기와 캐릭터가 머무는 작은 세계","x":300,"y":315,"width":500,"height":55,"zIndex":4,"style":{"fontSize":22,"color":"#786d7e","background":"transparent","borderRadius":0}},
+{"id":"intro-enter","type":"button","content":"홈페이지 입장  →","link":"/home","x":410,"y":410,"width":280,"height":64,"zIndex":7,"style":{"fontSize":18,"color":"#ffffff","background":"#816d8e","borderRadius":32}},
+{"id":"intro-back","type":"shape","content":"","x":215,"y":75,"width":670,"height":485,"zIndex":1,"style":{"fontSize":16,"color":"#403747","background":"#fffdfd","borderRadius":38}},
+{"id":"intro-star","type":"shape","content":"✦","x":800,"y":90,"width":90,"height":90,"zIndex":8,"style":{"fontSize":34,"color":"#ffffff","background":"#816d8e","borderRadius":45}}
+]}

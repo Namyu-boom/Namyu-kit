@@ -1,0 +1,5 @@
+{"version":1,"pageKey":"guide","mode":"flow","canvas":{"height":720,"background":"#f0e9f5","overflow":"hidden"},"blocks":[
+{"id":"guide-title","type":"text","content":"이용 안내","x":80,"y":80,"width":940,"height":100,"zIndex":1,"style":{"fontSize":54,"color":"#403747","background":"transparent","borderRadius":0}},
+{"id":"guide-welcome","type":"card","content":"환영합니다\n본 사이트는 창작 캐릭터 커뮤니티입니다. 안내와 이용 규칙을 확인한 뒤 이용해 주세요.","x":80,"y":210,"width":940,"height":170,"zIndex":1,"style":{"fontSize":19,"color":"#403747","background":"#fffdfd","borderRadius":24}},
+{"id":"guide-rules","type":"card","content":"기본 규칙\n서로를 존중하고 운영 정책과 콘텐츠 공개 범위를 지켜 주세요.","x":80,"y":410,"width":940,"height":170,"zIndex":1,"style":{"fontSize":19,"color":"#403747","background":"#fffdfd","borderRadius":24}}
+]}
