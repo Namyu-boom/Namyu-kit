@@ -1,121 +1,300 @@
 (() => {
-  const root=document.querySelector('#page-editor'); if(!root)return;
-  const headerToggle=document.querySelector('#canvas-show-header'),headerSettings=document.createElement('a'),menuSettings=document.createElement('a');headerSettings.href='/admin/header';headerSettings.textContent='공통 헤더 설정';headerSettings.className='template-path';menuSettings.href='/admin/menus';menuSettings.textContent='메뉴 관리';menuSettings.className='template-path';document.querySelector('.editor-library').append(headerSettings,menuSettings);
-  document.body.classList.toggle('editing-home',root.dataset.pageKey==='home');
-  document.body.classList.toggle('editing-common-header',root.dataset.pageKey==='common-header');
-  let doc=JSON.parse(root.dataset.document);const isHeaderTemplate=root.dataset.pageKey==='common-header',desktopHeight=isHeaderTemplate?(Number(doc.canvas?.height)||180):1080,mobileCanvasHeight=isHeaderTemplate?96:844;doc.mobile=doc.mobile||{enabled:false,width:390,height:mobileCanvasHeight,blocks:{}};doc.mobile.blocks=doc.mobile.blocks||{};const sitePages=JSON.parse(root.dataset.pages||'{}'),templateFunctions=JSON.parse(root.dataset.functions||'[]');let selected=null,viewport='desktop';let history=[JSON.stringify(doc)];let historyIndex=0,dragging=null,resizing=null,clipboard=null,suppressClick=false;
-  const canvas=document.querySelector('#editor-canvas'), layerList=document.querySelector('#layer-list'), properties=document.querySelector('#block-properties'), empty=document.querySelector('#empty-properties'), saveState=document.querySelector('#save-state');
-  const previewPath=sitePages[root.dataset.pageKey]?.path||'/home',publicPreview=document.createElement('a');publicPreview.className='header-settings-link';publicPreview.textContent=previewPath.includes('{')?'동적 템플릿 미리보기 불가':'실제 페이지 미리보기 ↗';if(previewPath.includes('{')){publicPreview.classList.add('disabled-link');publicPreview.href='#';publicPreview.onclick=event=>event.preventDefault()}else{publicPreview.href=previewPath;publicPreview.target='_blank';publicPreview.rel='noopener'}document.querySelector('.workspace-toolbar').append(publicPreview);
-  const viewportControls=document.createElement('div'),desktopView=document.createElement('button'),mobileView=document.createElement('button');viewportControls.className='viewport-controls';desktopView.type=mobileView.type='button';desktopView.textContent='PC';mobileView.textContent='모바일';viewportControls.append(desktopView,mobileView);document.querySelector('.editor-actions').prepend(viewportControls);const mobileEnabled=document.createElement('input');mobileEnabled.type='checkbox';mobileEnabled.checked=doc.mobile.enabled;const mobileEnabledLabel=document.createElement('label');mobileEnabledLabel.append(mobileEnabled,document.createTextNode(' 모바일 레이아웃 사용'));document.querySelector('.workspace-toolbar').prepend(mobileEnabledLabel);
-  const pagePickers=[...document.querySelectorAll('.page-picker')],templateSelect=pagePickers[1];if(templateSelect){const templateList=document.createElement('div');templateList.className='page-shortcuts template-shortcuts';[...templateSelect.options].filter(option=>option.value).forEach(option=>{const meta=sitePages[option.value],link=document.createElement('a');link.href=`/admin/pages/?page=${encodeURIComponent(option.value)}`;if(option.value===root.dataset.pageKey){link.className='active';link.setAttribute('aria-current','page')}const label=document.createElement('span'),path=document.createElement('small');label.textContent=option.textContent;path.textContent=meta?.path||'';link.append(label,path);templateList.append(link)});templateSelect.replaceWith(templateList)}
-  const fields={content:'#prop-content',link:'#prop-link',x:'#prop-x',y:'#prop-y',width:'#prop-width',height:'#prop-height',zIndex:'#prop-z',fontSize:'#prop-font-size',borderRadius:'#prop-radius',color:'#prop-color',background:'#prop-background'};
-  const contentField=document.querySelector('#prop-content');
-  const backgroundEnabled=document.querySelector('#prop-background-enabled');
-  const linkLabel=document.createElement('label');
-  linkLabel.textContent='링크 주소';
-  const linkField=document.createElement('input');
-  linkField.id='prop-link'; linkField.type='text'; linkField.placeholder='/home 또는 https://example.com';
-  linkLabel.append(linkField); contentField.closest('label').after(linkLabel);
-  const linkPage=document.createElement('select');const defaultPageOption=document.createElement('option');defaultPageOption.value='';defaultPageOption.textContent='사이트 페이지에서 선택';linkPage.append(defaultPageOption);Object.values(sitePages).filter(page=>!page.path.includes('{')).forEach(page=>{const option=document.createElement('option');option.value=page.path;option.textContent=`${page.label} · ${page.path}`;linkPage.append(option);});const linkPageLabel=document.createElement('label');linkPageLabel.textContent='페이지 연결';linkPageLabel.append(linkPage);linkLabel.after(linkPageLabel);
-  const fontFamily=document.createElement('select');[['body','본문 · KoPub돋움'],['ui','UI · 넥슨고딕'],['display','제목 · 에스코어드림'],['nexon','넥슨고딕'],['score','에스코어드림'],['kopub','KoPub돋움']].forEach(([value,label])=>{const option=document.createElement('option');option.value=value;option.textContent=label;fontFamily.append(option);});const fontLabel=document.createElement('label');fontLabel.textContent='글꼴';fontLabel.append(fontFamily);linkPageLabel.after(fontLabel);
-  const uploadLabel=document.createElement('label'); uploadLabel.textContent='이미지 파일 (PNG/JPEG/WebP/GIF, 5MB 이하)'; uploadLabel.hidden=true;
-  const imageUpload=document.createElement('input'); imageUpload.type='file'; imageUpload.accept='image/png,image/jpeg,image/webp,image/gif'; uploadLabel.append(imageUpload); linkLabel.after(uploadLabel);
-  const shapePicker=document.createElement('select');[['rectangle','사각형'],['rounded','둥근 사각형'],['circle','원'],['ellipse','타원'],['line','선']].forEach(([value,label])=>{const option=document.createElement('option');option.value=value;option.textContent=label;shapePicker.append(option)});const shapeLabel=document.createElement('label');shapeLabel.textContent='도형 모양';shapeLabel.append(shapePicker);shapeLabel.hidden=true;uploadLabel.after(shapeLabel);
-  const mobileHidden=document.createElement('input');mobileHidden.type='checkbox';const mobileHiddenLabel=document.createElement('label');mobileHiddenLabel.append(mobileHidden,document.createTextNode(' 모바일에서 숨기기'));mobileHiddenLabel.hidden=true;shapeLabel.after(mobileHiddenLabel);
-  const effectName=document.createElement('select'); [['none','효과 없음'],['fade','페이드'],['slide-up','슬라이드 업'],['slide-down','슬라이드 다운'],['slide-left','왼쪽에서'],['slide-right','오른쪽에서'],['float','떠다니기'],['pulse','맥박']].forEach(([value,label])=>{const option=document.createElement('option');option.value=value;option.textContent=label;effectName.append(option);});
-  const effectDuration=document.createElement('input');effectDuration.type='number';effectDuration.min='100';effectDuration.max='30000';effectDuration.step='100';
-  const effectDelay=document.createElement('input');effectDelay.type='number';effectDelay.min='0';effectDelay.max='30000';effectDelay.step='100';
-  const effectDistance=document.createElement('input');effectDistance.type='number';effectDistance.min='0';effectDistance.max='500';
-  const effectIteration=document.createElement('input');effectIteration.type='checkbox';
-  const effectPanel=document.createElement('div');effectPanel.className='effect-properties';effectPanel.innerHTML='<h2>등장·동작 효과</h2>';
-  [['효과',effectName],['지속 시간(ms)',effectDuration],['지연 시간(ms)',effectDelay],['이동 거리(px)',effectDistance]].forEach(([labelText,input])=>{const label=document.createElement('label');label.textContent=labelText;label.append(input);effectPanel.append(label);});
-  const repeatLabel=document.createElement('label');repeatLabel.className='effect-repeat';repeatLabel.append(effectIteration,document.createTextNode(' 계속 반복'));effectPanel.append(repeatLabel);document.querySelector('#block-properties').append(effectPanel);
-  const hoverName=document.createElement('select');[['none','효과 없음'],['lift','위로 이동'],['scale','확대'],['rotate','살짝 회전'],['glow','광택'],['color','글자·배경색 변경']].forEach(([value,label])=>{const option=document.createElement('option');option.value=value;option.textContent=label;hoverName.append(option);});
-  const hoverDuration=document.createElement('input');hoverDuration.type='number';hoverDuration.min='50';hoverDuration.max='5000';hoverDuration.step='50';
-  const hoverDistance=document.createElement('input');hoverDistance.type='number';hoverDistance.min='0';hoverDistance.max='100';
-  const hoverColor=document.createElement('input');hoverColor.type='color';const hoverBackground=document.createElement('input');hoverBackground.type='color';
-  const hoverPanel=document.createElement('div');hoverPanel.className='effect-properties hover-properties';hoverPanel.innerHTML='<h2>Hover·포커스 효과</h2>';
-  [['동작',hoverName],['전환 시간(ms)',hoverDuration],['이동·광택 거리(px)',hoverDistance],['글자색',hoverColor],['배경색',hoverBackground]].forEach(([labelText,input])=>{const label=document.createElement('label');label.textContent=labelText;label.append(input);hoverPanel.append(label);});document.querySelector('#block-properties').append(hoverPanel);
-  const getBlock=()=>doc.blocks.find(b=>b.id===selected);
-  const ensureMobileLayout=b=>doc.mobile.blocks[b.id]||(doc.mobile.blocks[b.id]={x:Math.round(b.x*390/1920),y:Math.round(b.y*mobileCanvasHeight/desktopHeight),width:Math.max(20,Math.round(b.width*390/1920)),height:Math.max(20,Math.round(b.height*mobileCanvasHeight/desktopHeight)),hidden:false});
-  const getLayout=b=>viewport==='mobile'?ensureMobileLayout(b):b;
-  const snapshot=()=>{history=history.slice(0,historyIndex+1);history.push(JSON.stringify(doc));historyIndex=history.length-1;saveState.textContent='저장 안 됨';};
-  const blockLabel=b=>({text:'텍스트',card:'카드',button:'버튼',image:'이미지',board:'게시판',shape:'도형',profile:'프로필',calendar:'달력',icon:'픽토그램',navigation:'공통 메뉴'}[b.type]||'블록');
-  const blockSummary=b=>{const text=String(b.content||'').replace(/\s+/g,' ').trim();return text===''?blockLabel(b):text.slice(0,22)+(text.length>22?'…':'');};
-  function render(){
-    doc.canvas.width=1920;doc.canvas.height=desktopHeight;const canvasWidth=viewport==='mobile'?390:1920,canvasHeight=viewport==='mobile'?mobileCanvasHeight:desktopHeight;canvas.style.width=`${canvasWidth}px`;canvas.style.height=`${canvasHeight}px`;canvas.style.background=doc.canvas.background;canvas.style.overflow=doc.canvas.overflow;canvas.classList.toggle('mobile-canvas',viewport==='mobile');desktopView.classList.toggle('active',viewport==='desktop');mobileView.classList.toggle('active',viewport==='mobile');mobileEnabled.checked=doc.mobile.enabled;
-    canvas.classList.toggle('flow-mode',doc.mode==='flow'); canvas.className=canvas.className.replace(/canvas-effect-\S+/g,'').trim(); canvas.classList.add(`canvas-effect-${doc.canvas.effect||'none'}`);
-    document.querySelector('#layout-mode').value=doc.mode; document.querySelector('#canvas-width').value=doc.canvas.width; document.querySelector('#canvas-height').value=doc.canvas.height; document.querySelector('#canvas-overflow').checked=doc.canvas.overflow==='visible';document.querySelector('#canvas-show-header').checked=doc.canvas.showHeader??(root.dataset.pageKey!=='intro');
-    if(document.querySelector('#canvas-effect')){document.querySelector('#canvas-effect').value=doc.canvas.effect||'none';weatherSpeed.value=doc.canvas.effectSpeed||5;weatherOpacity.value=doc.canvas.effectOpacity??55;}
-    canvas.replaceChildren();
-    [...doc.blocks].sort((a,b)=>a.zIndex-b.zIndex).forEach(block=>{const layout=getLayout(block);
-      const effect=block.effect||{name:'none',duration:700,delay:0,distance:30,iteration:'once'};const hover=block.hover||{name:'none',duration:220,distance:8,color:'#ffffff',background:'#816d8e'};
-      const el=document.createElement('div'); el.className=`canvas-block type-${block.type} font-${block.style.fontFamily||(block.type==='text'?'display':'body')} effect-${effect.name||'none'}${effect.iteration==='infinite'?' effect-infinite':''} hover-${hover.name||'none'}${block.id===selected?' selected':''}`; el.dataset.id=block.id;
-      Object.assign(el.style,{left:`${layout.x}px`,top:`${layout.y}px`,width:`${layout.width}px`,height:`${layout.height}px`,display:layout.hidden?'none':'flex',zIndex:block.zIndex,fontSize:`${viewport==='mobile'?Math.max(10,block.style.fontSize*390/1920):block.style.fontSize}px`,color:block.style.color,background:block.style.background,borderRadius:`${block.style.borderRadius}px`,animationDuration:`${effect.duration||700}ms`,animationDelay:`${effect.delay||0}ms`,'--effect-distance':`${effect.distance||30}px`,'--hover-distance':`${hover.distance||8}px`,'--hover-duration':`${hover.duration||220}ms`,'--hover-color':hover.color||'#ffffff','--hover-background':hover.background||'#816d8e'});
-      if(block.type==='image'&&block.source){const image=document.createElement('img');image.src=block.source;image.alt=block.content||'';el.append(image);}else{el.textContent=block.type==='image'?'클릭해서 이미지 업로드':block.content;}
-      if(block.id===selected&&doc.mode==='free'){const handle=document.createElement('span');handle.className='resize-handle';handle.setAttribute('aria-label','크기 조절');handle.addEventListener('pointerdown',startResize);el.append(handle);}
-      el.tabIndex=0; el.addEventListener('pointerdown',startDrag); el.addEventListener('click',e=>{e.stopPropagation();if(suppressClick){suppressClick=false;return;}select(block.id);if(block.type==='image')imageUpload.click();}); canvas.append(el);
-    });
-    window.NamyuWeather?.render(canvas,doc.canvas.effect||'none',doc.canvas.effectSpeed||5,(doc.canvas.effectOpacity??55)/100);renderLayers(); renderProperties();
-    const activeBlock=getBlock();
-    mobileHiddenLabel.hidden=viewport!=='mobile'||!activeBlock;if(activeBlock){backgroundEnabled.checked=activeBlock.style.background!=='transparent';document.querySelector(fields.background).disabled=!backgroundEnabled.checked;if(viewport==='mobile'){const layout=getLayout(activeBlock);for(const key of ['x','y','width','height'])document.querySelector(fields[key]).value=layout[key];mobileHidden.checked=layout.hidden;}}
-  }
-  function select(id){selected=id;render();}
-  function renderLayers(){layerList.replaceChildren();[...doc.blocks].sort((a,b)=>b.zIndex-a.zIndex).forEach(b=>{const li=document.createElement('li'),button=document.createElement('button');button.type='button';button.className=b.id===selected?'active':'';button.textContent=`${blockSummary(b)} (${blockLabel(b)})`;button.onclick=()=>select(b.id);li.append(button);layerList.append(li)})}
-  function renderProperties(){const b=getBlock();document.body.classList.toggle('properties-open',Boolean(b));properties.hidden=!b;empty.hidden=!!b;if(!b)return;document.querySelector(fields.content).value=b.content;document.querySelector(fields.link).value=b.link||'';linkPage.value=Object.values(sitePages).some(page=>page.path===b.link)?b.link:'';fontFamily.value=b.style.fontFamily||(b.type==='text'?'display':'body');for(const key of ['x','y','width','height','zIndex'])document.querySelector(fields[key]).value=b[key];document.querySelector(fields.fontSize).value=b.style.fontSize;document.querySelector(fields.borderRadius).value=b.style.borderRadius;document.querySelector(fields.color).value=b.style.color;document.querySelector(fields.background).value=b.style.background==='transparent'?'#ffffff':b.style.background;const effect=b.effect||{};effectName.value=effect.name||'none';effectDuration.value=effect.duration||700;effectDelay.value=effect.delay||0;effectDistance.value=effect.distance||30;effectIteration.checked=effect.iteration==='infinite';const hover=b.hover||{};hoverName.value=hover.name||'none';hoverDuration.value=hover.duration||220;hoverDistance.value=hover.distance||8;hoverColor.value=hover.color||'#ffffff';hoverBackground.value=hover.background||'#816d8e';uploadLabel.hidden=b.type!=='image';shapeLabel.hidden=b.type!=='shape';if(b.type==='shape')shapePicker.value=b.shape||(b.height<=40?'line':b.style.borderRadius>=100?(b.width===b.height?'circle':'ellipse'):b.style.borderRadius>0?'rounded':'rectangle');}
-  function startDrag(e){if(e.button!==0||doc.mode!=='free')return;const source=doc.blocks.find(item=>item.id===e.currentTarget.dataset.id),b=getLayout(source);selected=source.id;dragging={b,id:source.id,startX:e.clientX,startY:e.clientY,x:b.x,y:b.y,moved:false};e.currentTarget.setPointerCapture(e.pointerId);e.currentTarget.addEventListener('pointermove',moveDrag);e.currentTarget.addEventListener('pointerup',endDrag,{once:true});renderProperties();}
-  function moveDrag(e){if(!dragging)return;const dx=e.clientX-dragging.startX,dy=e.clientY-dragging.startY;dragging.b.x=Math.round((dragging.x+dx)/5)*5;dragging.b.y=Math.round((dragging.y+dy)/5)*5;dragging.moved=Math.abs(dx)+Math.abs(dy)>2;const el=canvas.querySelector(`[data-id="${dragging.id}"]`);el.style.left=`${dragging.b.x}px`;el.style.top=`${dragging.b.y}px`;if(viewport==='mobile'){document.querySelector(fields.x).value=dragging.b.x;document.querySelector(fields.y).value=dragging.b.y}else renderProperties();}
-  function endDrag(e){e.currentTarget.removeEventListener('pointermove',moveDrag);suppressClick=Boolean(dragging?.moved);if(dragging?.moved)snapshot();dragging=null;render();}
-  function startResize(e){e.preventDefault();e.stopPropagation();const source=getBlock();if(!source||doc.mode!=='free')return;const b=getLayout(source);resizing={b,startX:e.clientX,startY:e.clientY,width:b.width,height:b.height,moved:false};e.currentTarget.setPointerCapture(e.pointerId);e.currentTarget.addEventListener('pointermove',moveResize);e.currentTarget.addEventListener('pointerup',endResize,{once:true});}
-  function moveResize(e){if(!resizing)return;const dx=e.clientX-resizing.startX,dy=e.clientY-resizing.startY;resizing.b.width=Math.max(20,Math.round((resizing.width+dx)/5)*5);resizing.b.height=Math.max(20,Math.round((resizing.height+dy)/5)*5);resizing.moved=Math.abs(dx)+Math.abs(dy)>2;const el=canvas.querySelector(`[data-id="${selected}"]`);el.style.width=`${resizing.b.width}px`;el.style.height=`${resizing.b.height}px`;if(viewport==='mobile'){document.querySelector(fields.width).value=resizing.b.width;document.querySelector(fields.height).value=resizing.b.height}else renderProperties();}
-  function endResize(e){e.stopPropagation();e.currentTarget.removeEventListener('pointermove',moveResize);if(resizing?.moved)snapshot();resizing=null;render();}
-  function addBlock(type,content,options={}){const maxZ=Math.max(0,...doc.blocks.map(b=>b.zIndex));const presets={text:['새 텍스트',320,90,32,'transparent',0],card:['새 카드',320,160,18,'transparent',24],button:['버튼',160,56,16,'transparent',28],image:['',300,200,16,'transparent',18],board:[content||'게시판 목록',420,220,18,'transparent',24],shape:['',180,120,16,'#816d8e',0]};const p=presets[type];const b={id:`block-${Date.now()}`,type,content:content||p[0],link:options.link||'',binding:options.binding||'',x:80+(doc.blocks.length%5)*25,y:80+(doc.blocks.length%5)*25,width:p[1],height:p[2],zIndex:maxZ+1,style:{fontSize:p[3],color:type==='button'||type==='shape'?'#ffffff':'#403747',background:p[4],borderRadius:p[5]}};if(type==='shape')b.shape='rectangle';doc.blocks.push(b);selected=b.id;snapshot();render();return b;}
-  if(isHeaderTemplate){const menuButton=document.createElement('button');menuButton.type='button';menuButton.innerHTML='☰ <span>공통 메뉴</span>';menuButton.onclick=()=>{const maxZ=Math.max(0,...doc.blocks.map(block=>block.zIndex)),block={id:`navigation-${Date.now()}`,type:'navigation',content:'공통 메뉴',x:580,y:48,width:760,height:84,zIndex:maxZ+1,style:{fontSize:18,color:'#403747',background:'transparent',borderRadius:0}};doc.blocks.push(block);selected=block.id;snapshot();render()};root.querySelector('.block-buttons').append(menuButton)}
-  let lastAddAt=0;root.querySelectorAll('[data-add]').forEach(btn=>btn.onclick=()=>{const now=Date.now();if(now-lastAddAt<800)return;lastAddAt=now;addBlock(btn.dataset.add,btn.dataset.content)});canvas.onclick=()=>{selected=null;render()};
-  Object.entries(fields).forEach(([key,selector])=>{const el=document.querySelector(selector);el.addEventListener('change',()=>{const b=getBlock();if(!b)return;if(['fontSize','borderRadius','color','background'].includes(key))b.style[key]=['fontSize','borderRadius'].includes(key)?Number(el.value):el.value;else if(viewport==='mobile'&&['x','y','width','height'].includes(key))getLayout(b)[key]=Number(el.value);else b[key]=['content','link'].includes(key)?el.value:Number(el.value);snapshot();render();});});
-  let liveSnapshotTimer=0;const scheduleLiveSnapshot=()=>{saveState.textContent='저장 안 됨';clearTimeout(liveSnapshotTimer);liveSnapshotTimer=setTimeout(()=>snapshot(),450)};
-  contentField.addEventListener('input',()=>{const b=getBlock();if(!b)return;b.content=contentField.value;const blockElement=canvas.querySelector(`[data-id="${b.id}"]`);if(blockElement&&b.type!=='image'){const resizeHandle=blockElement.querySelector('.resize-handle');blockElement.textContent=b.type==='navigation'?'공통 메뉴 · 실제 메뉴 트리 표시':b.content;if(resizeHandle)blockElement.append(resizeHandle)}scheduleLiveSnapshot();renderLayers()});
-  [document.querySelector(fields.fontSize),document.querySelector(fields.borderRadius),document.querySelector(fields.color),document.querySelector(fields.background)].forEach(input=>input.addEventListener('input',()=>{const b=getBlock();if(!b)return;const key=input===document.querySelector(fields.fontSize)?'fontSize':input===document.querySelector(fields.borderRadius)?'borderRadius':input===document.querySelector(fields.color)?'color':'background';b.style[key]=['fontSize','borderRadius'].includes(key)?Number(input.value):input.value;const blockElement=canvas.querySelector(`[data-id="${b.id}"]`);if(blockElement){if(key==='fontSize')blockElement.style.fontSize=`${viewport==='mobile'?Math.max(10,b.style.fontSize*390/1920):b.style.fontSize}px`;if(key==='borderRadius')blockElement.style.borderRadius=`${b.style.borderRadius}px`;if(key==='color')blockElement.style.color=b.style.color;if(key==='background'&&backgroundEnabled.checked)blockElement.style.background=b.style.background}scheduleLiveSnapshot()}));
-  backgroundEnabled.addEventListener('change',()=>{const b=getBlock();if(!b)return;b.style.background=backgroundEnabled.checked?document.querySelector(fields.background).value:'transparent';snapshot();render();});
-  linkPage.addEventListener('change',()=>{const b=getBlock();if(!b||linkPage.value==='')return;b.link=linkPage.value;linkField.value=b.link;snapshot();render();});
-  fontFamily.addEventListener('change',()=>{const b=getBlock();if(!b)return;b.style.fontFamily=fontFamily.value;snapshot();render();});
-  [effectName,effectDuration,effectDelay,effectDistance,effectIteration].forEach(input=>input.addEventListener('change',()=>{const b=getBlock();if(!b)return;b.effect={name:effectName.value,duration:Number(effectDuration.value),delay:Number(effectDelay.value),distance:Number(effectDistance.value),iteration:effectIteration.checked?'infinite':'once'};snapshot();render();}));
-  [hoverName,hoverDuration,hoverDistance,hoverColor,hoverBackground].forEach(input=>input.addEventListener('change',()=>{const b=getBlock();if(!b)return;b.hover={name:hoverName.value,duration:Number(hoverDuration.value),distance:Number(hoverDistance.value),color:hoverColor.value,background:hoverBackground.value};snapshot();render();}));
-  shapePicker.addEventListener('change',()=>{const b=getBlock();if(!b||b.type!=='shape')return;b.shape=shapePicker.value;b.content='';if(b.shape==='rectangle')b.style.borderRadius=0;if(b.shape==='rounded')b.style.borderRadius=24;if(b.shape==='circle'){const size=Math.min(b.width,b.height);b.width=size;b.height=size;b.style.borderRadius=200}if(b.shape==='ellipse')b.style.borderRadius=200;if(b.shape==='line'){b.height=40;b.style.borderRadius=0}snapshot();render()});
-  mobileHidden.addEventListener('change',()=>{const b=getBlock();if(!b||viewport!=='mobile')return;getLayout(b).hidden=mobileHidden.checked;snapshot();render()});
-  imageUpload.addEventListener('change',async()=>{const b=getBlock(),file=imageUpload.files?.[0];if(!b||b.type!=='image'||!file)return;saveState.textContent='이미지 업로드 중…';const form=new FormData();form.append('csrf_token',root.dataset.csrf);form.append('image',file);try{const response=await fetch('/admin/upload/',{method:'POST',body:form});const result=await response.json();if(!result.ok)throw new Error(result.message||'업로드 실패');b.source=result.url;snapshot();render();saveState.textContent='이미지 추가됨 · 페이지를 저장하세요';}catch(error){saveState.textContent=error.message||'업로드 실패';}finally{imageUpload.value='';}});
-  root.querySelectorAll('[data-layer]').forEach(btn=>btn.onclick=()=>{const b=getBlock();if(!b)return;const values=doc.blocks.map(x=>x.zIndex);if(btn.dataset.layer==='front')b.zIndex=Math.max(...values)+1;if(btn.dataset.layer==='back')b.zIndex=Math.min(...values)-1;if(btn.dataset.layer==='up')b.zIndex+=1;if(btn.dataset.layer==='down')b.zIndex-=1;snapshot();render()});
-  document.querySelector('#layout-mode').onchange=e=>{doc.mode=e.target.value==='free'?'free':'flow';snapshot();render()};document.querySelector('#canvas-width').onchange=e=>{doc.canvas.width=Math.max(720,Math.min(2560,Number(e.target.value)||1100));snapshot();render()};document.querySelector('#canvas-height').onchange=e=>{doc.canvas.height=Number(e.target.value);snapshot();render()};document.querySelector('#canvas-overflow').onchange=e=>{doc.canvas.overflow=e.target.checked?'visible':'hidden';snapshot();render()};document.querySelector('#canvas-show-header').onchange=e=>{doc.canvas.showHeader=e.target.checked;snapshot();render()};
-  desktopView.onclick=()=>{viewport='desktop';selected=null;render()};mobileView.onclick=()=>{viewport='mobile';doc.blocks.forEach(ensureMobileLayout);selected=null;render()};mobileEnabled.onchange=()=>{doc.mobile.enabled=mobileEnabled.checked;if(doc.mobile.enabled)doc.blocks.forEach(ensureMobileLayout);snapshot();render()};
-  const toolbar=document.querySelector('.workspace-toolbar');const canvasEffectLabel=document.createElement('label');canvasEffectLabel.textContent='날씨 효과';const canvasEffect=document.createElement('select');canvasEffect.id='canvas-effect';[['none','없음'],['rain','비'],['snow','눈']].forEach(([value,label])=>{const option=document.createElement('option');option.value=value;option.textContent=label;canvasEffect.append(option);});canvasEffectLabel.append(canvasEffect);toolbar.append(canvasEffectLabel);
-  const weatherSpeed=document.createElement('input');weatherSpeed.type='range';weatherSpeed.min='1';weatherSpeed.max='10';weatherSpeed.step='1';weatherSpeed.value=doc.canvas.effectSpeed||5;const speedLabel=document.createElement('label');speedLabel.textContent='속도';speedLabel.append(weatherSpeed);toolbar.append(speedLabel);
-  const weatherOpacity=document.createElement('input');weatherOpacity.type='range';weatherOpacity.min='0';weatherOpacity.max='100';weatherOpacity.step='5';weatherOpacity.value=doc.canvas.effectOpacity??55;const opacityLabel=document.createElement('label');opacityLabel.textContent='투명도';opacityLabel.append(weatherOpacity);toolbar.append(opacityLabel);
-  const previewWeather=()=>{doc.canvas.effect=canvasEffect.value;doc.canvas.effectSpeed=Number(weatherSpeed.value);doc.canvas.effectOpacity=Number(weatherOpacity.value);window.NamyuWeather?.render(canvas,doc.canvas.effect,doc.canvas.effectSpeed,doc.canvas.effectOpacity/100)};const updateWeather=()=>{previewWeather();snapshot();render()};canvasEffect.onchange=updateWeather;weatherSpeed.oninput=previewWeather;weatherOpacity.oninput=previewWeather;weatherSpeed.onchange=updateWeather;weatherOpacity.onchange=updateWeather;
-  root.querySelector('[data-action="delete"]').onclick=()=>{if(!selected)return;doc.blocks=doc.blocks.filter(b=>b.id!==selected);selected=null;snapshot();render()};
-  root.querySelector('[data-action="undo"]').onclick=()=>{if(historyIndex>0){historyIndex--;doc=JSON.parse(history[historyIndex]);selected=null;render()}};root.querySelector('[data-action="redo"]').onclick=()=>{if(historyIndex<history.length-1){historyIndex++;doc=JSON.parse(history[historyIndex]);selected=null;render()}};
-  document.addEventListener('keydown',event=>{const target=event.target;if(target instanceof HTMLInputElement||target instanceof HTMLTextAreaElement||target instanceof HTMLSelectElement||target.isContentEditable)return;const modifier=event.ctrlKey||event.metaKey;if((event.key==='Delete'||event.key==='Backspace')&&selected){event.preventDefault();doc.blocks=doc.blocks.filter(block=>block.id!==selected);selected=null;snapshot();render();return;}if(modifier&&event.key.toLowerCase()==='c'&&selected){event.preventDefault();clipboard=JSON.parse(JSON.stringify(getBlock()));return;}if(modifier&&event.key.toLowerCase()==='v'&&clipboard){event.preventDefault();const copy=JSON.parse(JSON.stringify(clipboard));copy.id=`copy-${Date.now()}`;copy.x+=20;copy.y+=20;copy.zIndex=Math.max(0,...doc.blocks.map(block=>block.zIndex))+1;doc.blocks.push(copy);clipboard=JSON.parse(JSON.stringify(copy));selected=copy.id;snapshot();render();return;}if(modifier&&event.key.toLowerCase()==='z'){event.preventDefault();if(event.shiftKey&&historyIndex<history.length-1){historyIndex++;doc=JSON.parse(history[historyIndex]);}else if(!event.shiftKey&&historyIndex>0){historyIndex--;doc=JSON.parse(history[historyIndex]);}selected=null;render();return;}if(modifier&&event.key.toLowerCase()==='y'&&historyIndex<history.length-1){event.preventDefault();historyIndex++;doc=JSON.parse(history[historyIndex]);selected=null;render();}});
-  root.querySelector('[data-action="save"]').onclick=async()=>{saveState.textContent='저장 중…';const body=new URLSearchParams({csrf_token:root.dataset.csrf,page_key:root.dataset.pageKey,document:JSON.stringify(doc)});try{const response=await fetch(`/admin/pages/?page=${encodeURIComponent(root.dataset.pageKey)}`,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},body});const result=await response.json();saveState.textContent=result.ok?'저장됨':result.message||'저장 실패';}catch{saveState.textContent='저장 실패';}};
-  const featureList=root.querySelector('.feature-list');
-  if(featureList){
-    if(templateFunctions.length){const title=document.createElement('strong');title.className='feature-catalog-title';title.textContent='이 템플릿의 기능 메뉴';featureList.prepend(title);templateFunctions.slice().reverse().forEach(item=>{const button=document.createElement('button');button.type='button';button.textContent=`＋ ${item.label}`;button.title=item.binding?`로그인 정보에 따라 연결 · ${item.binding}`:item.link;button.onclick=()=>addBlock('button',item.label,{link:item.link,binding:item.binding||''});featureList.prepend(button)})}
-    const profileButton=document.createElement('button');
-    profileButton.type='button';
-    profileButton.textContent='👤 로그인 캐릭터 프로필';
-    profileButton.onclick=()=>{
-      const maxZ=Math.max(0,...doc.blocks.map(b=>b.zIndex));
-      const block={id:`profile-${Date.now()}`,type:'profile',content:'MY CHARACTER\n로그인하면 대표 캐릭터가 보여요.',x:80,y:80,width:310,height:300,zIndex:maxZ+1,style:{fontSize:17,color:'#403747',background:'transparent',borderRadius:24}};
-      doc.blocks.push(block); selected=block.id; snapshot(); render();
-    };
-    featureList.prepend(profileButton);
-    const calendarButton=document.createElement('button');
-    calendarButton.type='button';
-    calendarButton.textContent='📅 일정 달력';
-    calendarButton.onclick=()=>{
-      const maxZ=Math.max(0,...doc.blocks.map(b=>b.zIndex));
-      const block={id:`calendar-${Date.now()}`,type:'calendar',content:'월간 일정\n일       월       화       수       목       금       토',x:80,y:80,width:700,height:270,zIndex:maxZ+1,style:{fontSize:15,color:'#403747',background:'transparent',borderRadius:22}};
-      doc.blocks.push(block); selected=block.id; snapshot(); render();
-    };
-    featureList.prepend(calendarButton);
-  }
+  const root = document.querySelector('#page-editor');
+  if (!root) return;
+
+  const canvas = document.querySelector('#editor-canvas');
+  const frame = document.querySelector('.canvas-frame');
+  const layerList = document.querySelector('#layer-list');
+  const props = document.querySelector('#block-properties');
+  const emptyProps = document.querySelector('#empty-properties');
+  const saveState = document.querySelector('#save-state');
+  const toolbar = document.querySelector('.workspace-toolbar');
+  const actions = document.querySelector('.editor-actions');
+  const library = document.querySelector('.editor-library');
+  const pageKey = root.dataset.pageKey || 'home';
+  const sitePages = parseJson(root.dataset.pages, {});
+  let doc = normalizeDoc(parseJson(root.dataset.document, {}));
+  let selected = null, viewport = 'desktop', zoom = 0.62, clipboard = null;
+  let dragState = null, resizeState = null, uploadTarget = null, suppressClick = false, dirtyTimer = 0;
+  let history = [JSON.stringify(doc)], historyIndex = 0;
+
+  const fields = {
+    content: document.querySelector('#prop-content'),
+    x: document.querySelector('#prop-x'),
+    y: document.querySelector('#prop-y'),
+    width: document.querySelector('#prop-width'),
+    height: document.querySelector('#prop-height'),
+    zIndex: document.querySelector('#prop-z'),
+    fontSize: document.querySelector('#prop-font-size'),
+    radius: document.querySelector('#prop-radius'),
+    color: document.querySelector('#prop-color'),
+    background: document.querySelector('#prop-background'),
+    backgroundEnabled: document.querySelector('#prop-background-enabled')
+  };
+
+  const linkInput = addInput(fields.content.closest('label'), 'Link URL', 'prop-link', 'text', '/home or https://example.com');
+  const pageSelect = addSelect(linkInput.closest('label'), 'Page link', pageOptions());
+  const fontSelect = addSelect(pageSelect.closest('label'), 'Font', [['body','Body'],['ui','UI'],['display','Display'],['nexon','NEXON'],['score','S-Core'],['kopub','KoPub']]);
+  const borderEnabled = document.createElement('input');
+  borderEnabled.type = 'checkbox';
+  const borderLabel = document.createElement('label');
+  borderLabel.append(borderEnabled, document.createTextNode(' Use border'));
+  fields.backgroundEnabled.closest('label').after(borderLabel);
+  const borderGrid = document.createElement('div');
+  borderGrid.className = 'property-grid';
+  borderGrid.innerHTML = '<label>Border width<input id="prop-border-width" type="number" min="0" max="30"></label><label>Border color<input id="prop-border-color" type="color"></label>';
+  borderLabel.after(borderGrid);
+  const borderWidth = borderGrid.querySelector('#prop-border-width');
+  const borderColor = borderGrid.querySelector('#prop-border-color');
+  const uploadInput = document.createElement('input');
+  uploadInput.type = 'file';
+  uploadInput.accept = 'image/png,image/jpeg,image/webp,image/gif';
+  uploadInput.hidden = true;
+  document.body.append(uploadInput);
+
+  installChrome();
+  bind();
   render();
+
+  function parseJson(value, fallback) { try { return JSON.parse(value || ''); } catch { return fallback; } }
+  function finite(value, fallback) { const n = Number(value); return Number.isFinite(n) ? n : fallback; }
+  function normalizeDoc(value) {
+    const base = value && typeof value === 'object' ? value : {};
+    base.canvas = Object.assign({ width: 1920, height: pageKey === 'common-header' ? 180 : 1080, background: '#f0e9f5', overflow: 'hidden', showHeader: pageKey !== 'intro' }, base.canvas || {});
+    base.mobile = Object.assign({ enabled: false, width: 390, height: pageKey === 'common-header' ? 96 : 844, blocks: {} }, base.mobile || {});
+    base.mobile.blocks = base.mobile.blocks || {};
+    base.mode = base.mode === 'flow' ? 'flow' : 'free';
+    base.blocks = Array.isArray(base.blocks) ? base.blocks.map(normalizeBlock) : [];
+    return base;
+  }
+  function normalizeBlock(block, index = 0) {
+    const style = block.style || {};
+    return {
+      id: String(block.id || `block-${Date.now()}-${index}`),
+      type: String(block.type || 'text'),
+      content: String(block.content || ''),
+      source: String(block.source || ''),
+      link: String(block.link || ''),
+      binding: String(block.binding || ''),
+      x: finite(block.x, 80 + index * 20),
+      y: finite(block.y, 80 + index * 20),
+      width: Math.max(20, finite(block.width, 320)),
+      height: Math.max(20, finite(block.height, 120)),
+      zIndex: finite(block.zIndex, index + 1),
+      effect: block.effect || { name: 'none', duration: 700, delay: 0, distance: 30, iteration: 'once' },
+      hover: block.hover || { name: 'none', duration: 220, distance: 8, color: '#ffffff', background: '#816d8e' },
+      style: {
+        fontSize: finite(style.fontSize, block.type === 'text' ? 32 : 18),
+        color: String(style.color || '#403747'),
+        background: String(style.background || 'transparent'),
+        borderRadius: finite(style.borderRadius, block.type === 'button' ? 28 : 12),
+        borderWidth: Math.max(0, finite(style.borderWidth, 0)),
+        borderColor: String(style.borderColor || '#ded3e4'),
+        fontFamily: String(style.fontFamily || (block.type === 'text' ? 'display' : 'body'))
+      }
+    };
+  }
+
+  function installChrome() {
+    const zoomWrap = document.createElement('div');
+    zoomWrap.className = 'preview-controls';
+    zoomWrap.innerHTML = '<button type="button" data-zoom="out" title="Zoom out">-</button><output></output><button type="button" data-zoom="in" title="Zoom in">+</button><button type="button" data-zoom="fit">Fit</button>';
+    toolbar.prepend(zoomWrap);
+    zoomWrap.querySelector('[data-zoom="out"]').onclick = () => setZoom(zoom - 0.1);
+    zoomWrap.querySelector('[data-zoom="in"]').onclick = () => setZoom(zoom + 0.1);
+    zoomWrap.querySelector('[data-zoom="fit"]').onclick = fitZoom;
+
+    const viewWrap = document.createElement('div');
+    viewWrap.className = 'viewport-controls';
+    viewWrap.innerHTML = '<button type="button" data-view="desktop">PC</button><button type="button" data-view="mobile">Mobile</button>';
+    actions.prepend(viewWrap);
+    viewWrap.querySelector('[data-view="desktop"]').onclick = () => { viewport = 'desktop'; selected = null; fitZoom(); render(); };
+    viewWrap.querySelector('[data-view="mobile"]').onclick = () => { viewport = 'mobile'; doc.blocks.forEach(ensureMobileLayout); selected = null; fitZoom(); render(); };
+
+    const path = sitePages[pageKey]?.path || '/home';
+    const preview = document.createElement(path.includes('{') ? 'span' : 'a');
+    preview.className = 'header-settings-link';
+    preview.textContent = path.includes('{') ? 'Dynamic template' : 'Preview page';
+    if (!path.includes('{')) { preview.href = path; preview.target = '_blank'; preview.rel = 'noopener'; }
+    toolbar.append(preview);
+
+    const headerLink = document.createElement('a');
+    headerLink.href = '/admin/header';
+    headerLink.className = 'template-path';
+    headerLink.textContent = 'Header settings';
+    const menuLink = document.createElement('a');
+    menuLink.href = '/admin/menus';
+    menuLink.className = 'template-path';
+    menuLink.textContent = 'Menu settings';
+    const help = document.createElement('p');
+    help.className = 'image-drop-help';
+    help.textContent = 'Select an image block, click it again, or drop an image file on the canvas to upload.';
+    library.append(headerLink, menuLink, help);
+  }
+
+  function bind() {
+    document.querySelector('#layout-mode').onchange = e => { doc.mode = e.target.value === 'flow' ? 'flow' : 'free'; snapshot(); render(); };
+    document.querySelector('#canvas-overflow').onchange = e => { doc.canvas.overflow = e.target.checked ? 'visible' : 'hidden'; snapshot(); render(); };
+    document.querySelector('#canvas-show-header').onchange = e => { doc.canvas.showHeader = e.target.checked; snapshot(); render(); };
+    root.querySelectorAll('[data-add]').forEach(button => button.onclick = () => addBlock(button.dataset.add || 'text', button.dataset.content || ''));
+    root.querySelector('[data-action="delete"]').onclick = deleteSelected;
+    root.querySelector('[data-action="undo"]').onclick = undo;
+    root.querySelector('[data-action="redo"]').onclick = redo;
+    root.querySelector('[data-action="save"]').onclick = save;
+    Object.entries(fields).forEach(([key, input]) => {
+      if (!input || key === 'backgroundEnabled') return;
+      input.addEventListener(key === 'content' ? 'input' : 'change', () => applyField(key, input.value));
+      if (['width','height','x','y','fontSize','radius','color','background'].includes(key)) input.addEventListener('input', () => applyField(key, input.value, true));
+    });
+    fields.backgroundEnabled.onchange = () => { const b = getBlock(); if (!b) return; b.style.background = fields.backgroundEnabled.checked ? fields.background.value : 'transparent'; snapshot(); render(); };
+    borderEnabled.onchange = () => { const b = getBlock(); if (!b) return; b.style.borderWidth = borderEnabled.checked ? Math.max(1, Number(borderWidth.value) || 1) : 0; snapshot(); render(); };
+    borderWidth.oninput = () => applyField('borderWidth', borderWidth.value, true);
+    borderColor.oninput = () => applyField('borderColor', borderColor.value, true);
+    borderWidth.onchange = () => applyField('borderWidth', borderWidth.value);
+    borderColor.onchange = () => applyField('borderColor', borderColor.value);
+    linkInput.onchange = () => applyField('link', linkInput.value);
+    pageSelect.onchange = () => { if (pageSelect.value) { linkInput.value = pageSelect.value; applyField('link', pageSelect.value); } };
+    fontSelect.onchange = () => { const b = getBlock(); if (!b) return; b.style.fontFamily = fontSelect.value; snapshot(); render(); };
+    uploadInput.onchange = () => { const file = uploadInput.files?.[0], target = uploadTarget || getBlock(); uploadInput.value = ''; if (file && target?.type === 'image') uploadImage(target, file); };
+    canvas.onclick = e => { if (e.target === canvas) { selected = null; render(); } };
+    canvas.ondragover = e => { e.preventDefault(); canvas.classList.add('is-drop-target'); };
+    canvas.ondragleave = e => { if (e.target === canvas) canvas.classList.remove('is-drop-target'); };
+    canvas.ondrop = e => {
+      e.preventDefault(); canvas.classList.remove('is-drop-target');
+      const file = [...(e.dataTransfer?.files || [])].find(item => item.type.startsWith('image/'));
+      if (!file) return;
+      let b = getBlock();
+      if (!b || b.type !== 'image') {
+        b = addBlock('image', '');
+        const rect = canvas.getBoundingClientRect(), layout = getLayout(b);
+        layout.x = Math.max(0, Math.round((e.clientX - rect.left) / zoom - 150));
+        layout.y = Math.max(0, Math.round((e.clientY - rect.top) / zoom - 100));
+      }
+      uploadImage(b, file);
+    };
+    document.onkeydown = handleKeys;
+    window.addEventListener('resize', debounce(fitZoom, 150));
+  }
+
+  function addInput(after, labelText, id, type, placeholder) {
+    const label = document.createElement('label'), input = document.createElement('input');
+    label.textContent = labelText; input.id = id; input.type = type; input.placeholder = placeholder; label.append(input); after.after(label); return input;
+  }
+  function addSelect(after, labelText, options) {
+    const label = document.createElement('label'), select = document.createElement('select');
+    label.textContent = labelText;
+    options.forEach(([value, text]) => { const option = document.createElement('option'); option.value = value; option.textContent = text; select.append(option); });
+    label.append(select); after.after(label); return select;
+  }
+  function pageOptions() {
+    const options = [['', 'Choose a site page']];
+    Object.values(sitePages).filter(page => page.path && !page.path.includes('{')).forEach(page => options.push([page.path, `${page.label} - ${page.path}`]));
+    return options;
+  }
+  function size() { return viewport === 'mobile' ? { width: 390, height: Number(doc.mobile.height) || 844 } : { width: 1920, height: Number(doc.canvas.height) || 1080 }; }
+  function getBlock() { return doc.blocks.find(block => block.id === selected) || null; }
+  function getLayout(block) { return viewport === 'mobile' ? ensureMobileLayout(block) : block; }
+  function ensureMobileLayout(block) {
+    if (!doc.mobile.blocks[block.id]) doc.mobile.blocks[block.id] = { x: Math.round(block.x * 390 / 1920), y: Math.round(block.y * (Number(doc.mobile.height) || 844) / (Number(doc.canvas.height) || 1080)), width: Math.max(20, Math.round(block.width * 390 / 1920)), height: Math.max(20, Math.round(block.height * (Number(doc.mobile.height) || 844) / (Number(doc.canvas.height) || 1080))), hidden: false };
+    return doc.mobile.blocks[block.id];
+  }
+
+  function render() {
+    const s = size();
+    canvas.replaceChildren();
+    canvas.className = `editor-canvas${doc.mode === 'flow' ? ' flow-mode' : ''}${viewport === 'mobile' ? ' mobile-canvas' : ''}`;
+    Object.assign(canvas.style, { width: `${s.width}px`, height: `${s.height}px`, minHeight: `${s.height}px`, background: doc.canvas.background || '#f0e9f5', overflow: doc.canvas.overflow || 'hidden', transform: `scale(${zoom})`, transformOrigin: 'top center' });
+    frame.style.setProperty('--canvas-zoom', zoom);
+    frame.style.setProperty('--canvas-width', `${s.width}px`);
+    frame.style.setProperty('--canvas-height', `${s.height}px`);
+    document.querySelector('#layout-mode').value = doc.mode;
+    document.querySelector('#canvas-overflow').checked = doc.canvas.overflow === 'visible';
+    document.querySelector('#canvas-show-header').checked = doc.canvas.showHeader !== false;
+    document.querySelectorAll('[data-view]').forEach(button => button.classList.toggle('active', button.dataset.view === viewport));
+    document.querySelector('.preview-controls output').value = `${Math.round(zoom * 100)}%`;
+    [...doc.blocks].sort((a,b) => a.zIndex - b.zIndex).forEach(renderBlock);
+    renderLayers(); renderProps();
+  }
+  function renderBlock(block) {
+    const layout = getLayout(block); if (layout.hidden) return;
+    const el = document.createElement('div');
+    el.className = `canvas-block type-${block.type} font-${block.style.fontFamily || 'body'}${block.id === selected ? ' selected' : ''}`;
+    el.dataset.id = block.id;
+    Object.assign(el.style, { left: `${layout.x}px`, top: `${layout.y}px`, width: `${layout.width}px`, height: `${layout.height}px`, zIndex: String(block.zIndex), fontSize: `${viewport === 'mobile' ? Math.max(10, block.style.fontSize * 390 / 1920) : block.style.fontSize}px`, color: block.style.color, background: block.style.background, borderRadius: `${block.style.borderRadius}px`, border: `${block.style.borderWidth || 0}px solid ${block.style.borderColor || '#ded3e4'}` });
+    if (block.link) el.dataset.linked = '1';
+    if (block.type === 'image' && block.source) { const img = document.createElement('img'); img.src = block.source; img.alt = block.content || ''; el.append(img); }
+    else el.textContent = block.type === 'image' ? 'Click or drop to upload image' : (block.type === 'navigation' ? 'Global menu' : (block.content || labelFor(block.type)));
+    if (block.id === selected && doc.mode === 'free') { const h = document.createElement('span'); h.className = 'resize-handle'; h.title = 'Resize'; h.onpointerdown = startResize; el.append(h); }
+    el.tabIndex = 0; el.onpointerdown = startDrag; el.ondblclick = () => { selected = block.id; if (block.type === 'image') { uploadTarget = block; uploadInput.click(); } render(); };
+    el.onclick = e => { e.stopPropagation(); if (suppressClick) { suppressClick = false; return; } const was = selected === block.id; selected = block.id; if (was && block.type === 'image') { uploadTarget = block; uploadInput.click(); return; } render(); };
+    canvas.append(el);
+  }
+  function renderLayers() {
+    layerList.replaceChildren();
+    [...doc.blocks].sort((a,b) => b.zIndex - a.zIndex).forEach(block => { const li = document.createElement('li'), button = document.createElement('button'); button.type = 'button'; button.className = block.id === selected ? 'active' : ''; button.textContent = `${summary(block)} (${labelFor(block.type)})`; button.onclick = () => { selected = block.id; render(); }; li.append(button); layerList.append(li); });
+  }
+  function renderProps() {
+    const b = getBlock(); props.hidden = !b; emptyProps.hidden = Boolean(b); if (!b) return;
+    const l = getLayout(b);
+    fields.content.value = b.content; fields.x.value = l.x; fields.y.value = l.y; fields.width.value = l.width; fields.height.value = l.height; fields.zIndex.value = b.zIndex; fields.fontSize.value = b.style.fontSize; fields.radius.value = b.style.borderRadius; fields.color.value = b.style.color; fields.background.value = b.style.background === 'transparent' ? '#ffffff' : b.style.background; fields.backgroundEnabled.checked = b.style.background !== 'transparent'; fields.background.disabled = !fields.backgroundEnabled.checked;
+    borderEnabled.checked = (b.style.borderWidth || 0) > 0; borderWidth.value = b.style.borderWidth || 0; borderWidth.disabled = !borderEnabled.checked; borderColor.value = b.style.borderColor || '#ded3e4'; borderColor.disabled = !borderEnabled.checked;
+    linkInput.value = b.link || ''; pageSelect.value = [...pageSelect.options].some(option => option.value === b.link) ? b.link : ''; fontSelect.value = b.style.fontFamily || 'body';
+  }
+  function addBlock(type, content = '') {
+    const presets = { text:['Text',320,90,32,'transparent',0], card:['Card',340,170,18,'#ffffff',18], button:['Button',170,58,16,'#816d8e',28], image:['',320,220,16,'transparent',16], board:[content || 'Board list',440,240,18,'#ffffff',18], shape:['',180,120,16,'#816d8e',0], profile:['Profile',310,300,17,'#ffffff',24], calendar:['Schedule',700,270,15,'#ffffff',22], navigation:['Global menu',760,84,18,'transparent',0] };
+    const p = presets[type] || presets.text, maxZ = Math.max(0, ...doc.blocks.map(block => block.zIndex));
+    const b = normalizeBlock({ id:`block-${Date.now()}`, type, content:content || p[0], x:90 + (doc.blocks.length % 5) * 30, y:90 + (doc.blocks.length % 5) * 30, width:p[1], height:p[2], zIndex:maxZ + 1, style:{ fontSize:p[3], color:type === 'button' || type === 'shape' ? '#ffffff' : '#403747', background:p[4], borderRadius:p[5], borderWidth:['card','board','profile','calendar'].includes(type) ? 1 : 0, borderColor:'#ded3e4', fontFamily:type === 'text' ? 'display' : 'body' } }, doc.blocks.length);
+    doc.blocks.push(b); selected = b.id; snapshot(); render(); return b;
+  }
+  function applyField(key, value, live = false) {
+    const b = getBlock(); if (!b) return; const l = getLayout(b);
+    if (['x','y','width','height'].includes(key)) l[key] = Math.max(key === 'width' || key === 'height' ? 20 : -5000, Math.round(Number(value) || 0));
+    else if (key === 'zIndex') b.zIndex = Math.round(Number(value) || 0);
+    else if (key === 'fontSize') b.style.fontSize = Math.max(8, Math.round(Number(value) || 16));
+    else if (key === 'radius') b.style.borderRadius = Math.max(0, Math.round(Number(value) || 0));
+    else if (key === 'borderWidth') b.style.borderWidth = borderEnabled.checked ? Math.max(0, Math.min(30, Math.round(Number(value) || 0))) : 0;
+    else if (key === 'borderColor') b.style.borderColor = value;
+    else if (key === 'color') b.style.color = value;
+    else if (key === 'background') b.style.background = fields.backgroundEnabled.checked ? value : 'transparent';
+    else if (key === 'content') b.content = value;
+    else if (key === 'link') b.link = value;
+    live ? scheduleSnapshot() : snapshot(); render();
+  }
+  function startDrag(e) {
+    if (e.button !== 0 || doc.mode !== 'free' || e.target.classList.contains('resize-handle')) return;
+    const b = doc.blocks.find(item => item.id === e.currentTarget.dataset.id); if (!b) return; selected = b.id;
+    const l = getLayout(b); dragState = { id:b.id, layout:l, startX:e.clientX, startY:e.clientY, x:l.x, y:l.y, moved:false };
+    e.currentTarget.setPointerCapture(e.pointerId); e.currentTarget.addEventListener('pointermove', moveDrag); e.currentTarget.addEventListener('pointerup', endDrag, { once:true }); renderProps();
+  }
+  function moveDrag(e) { if (!dragState) return; const dx = (e.clientX - dragState.startX) / zoom, dy = (e.clientY - dragState.startY) / zoom; dragState.layout.x = Math.round((dragState.x + dx) / 5) * 5; dragState.layout.y = Math.round((dragState.y + dy) / 5) * 5; dragState.moved = Math.abs(dx) + Math.abs(dy) > 2; const el = canvas.querySelector(`[data-id="${dragState.id}"]`); if (el) { el.style.left = `${dragState.layout.x}px`; el.style.top = `${dragState.layout.y}px`; } renderProps(); }
+  function endDrag(e) { e.currentTarget.removeEventListener('pointermove', moveDrag); suppressClick = Boolean(dragState?.moved); if (dragState?.moved) snapshot(); dragState = null; render(); }
+  function startResize(e) { e.preventDefault(); e.stopPropagation(); const b = getBlock(); if (!b || doc.mode !== 'free') return; const l = getLayout(b); resizeState = { layout:l, startX:e.clientX, startY:e.clientY, width:l.width, height:l.height, moved:false }; e.currentTarget.setPointerCapture(e.pointerId); e.currentTarget.addEventListener('pointermove', moveResize); e.currentTarget.addEventListener('pointerup', endResize, { once:true }); }
+  function moveResize(e) { if (!resizeState) return; const dx = (e.clientX - resizeState.startX) / zoom, dy = (e.clientY - resizeState.startY) / zoom; resizeState.layout.width = Math.max(20, Math.round((resizeState.width + dx) / 5) * 5); resizeState.layout.height = Math.max(20, Math.round((resizeState.height + dy) / 5) * 5); resizeState.moved = Math.abs(dx) + Math.abs(dy) > 2; const el = canvas.querySelector(`[data-id="${selected}"]`); if (el) { el.style.width = `${resizeState.layout.width}px`; el.style.height = `${resizeState.layout.height}px`; } renderProps(); }
+  function endResize(e) { e.stopPropagation(); e.currentTarget.removeEventListener('pointermove', moveResize); if (resizeState?.moved) snapshot(); resizeState = null; render(); }
+  async function uploadImage(block, file) {
+    if (!file || !file.type.startsWith('image/')) return; saveState.textContent = 'Uploading image...';
+    const form = new FormData(); form.append('csrf_token', root.dataset.csrf); form.append('image', file);
+    try { const response = await fetch('/admin/upload/', { method:'POST', body:form }); const result = await response.json(); if (!result.ok) throw new Error(result.message || 'Upload failed'); block.source = result.url; block.content = block.content || file.name.replace(/\.[^.]+$/, ''); selected = block.id; snapshot(); render(); saveState.textContent = 'Image added'; }
+    catch (error) { saveState.textContent = error.message || 'Upload failed'; }
+  }
+  function deleteSelected() { if (!selected) return; doc.blocks = doc.blocks.filter(block => block.id !== selected); Object.keys(doc.mobile.blocks).forEach(id => { if (!doc.blocks.some(block => block.id === id)) delete doc.mobile.blocks[id]; }); selected = null; snapshot(); render(); }
+  function snapshot() { clearTimeout(dirtyTimer); history = history.slice(0, historyIndex + 1); history.push(JSON.stringify(doc)); historyIndex = history.length - 1; saveState.textContent = 'Unsaved'; }
+  function scheduleSnapshot() { saveState.textContent = 'Unsaved'; clearTimeout(dirtyTimer); dirtyTimer = setTimeout(snapshot, 350); }
+  function undo() { if (historyIndex <= 0) return; historyIndex--; doc = normalizeDoc(parseJson(history[historyIndex], doc)); selected = null; render(); }
+  function redo() { if (historyIndex >= history.length - 1) return; historyIndex++; doc = normalizeDoc(parseJson(history[historyIndex], doc)); selected = null; render(); }
+  async function save() { saveState.textContent = 'Saving...'; const body = new URLSearchParams({ csrf_token:root.dataset.csrf, page_key:pageKey, document:JSON.stringify(doc) }); try { const response = await fetch(`/admin/pages/?page=${encodeURIComponent(pageKey)}`, { method:'POST', headers:{ 'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8' }, body }); const result = await response.json(); saveState.textContent = result.ok ? 'Saved' : result.message || 'Save failed'; } catch { saveState.textContent = 'Save failed'; } }
+  function handleKeys(e) {
+    const t = e.target; if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || t?.isContentEditable) return;
+    const mod = e.ctrlKey || e.metaKey;
+    if ((e.key === 'Delete' || e.key === 'Backspace') && selected) { e.preventDefault(); deleteSelected(); }
+    else if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+    else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
+    else if (mod && e.key.toLowerCase() === 'c' && selected) { e.preventDefault(); clipboard = JSON.parse(JSON.stringify(getBlock())); }
+    else if (mod && e.key.toLowerCase() === 'v' && clipboard) { e.preventDefault(); const copy = normalizeBlock(JSON.parse(JSON.stringify(clipboard)), doc.blocks.length); copy.id = `copy-${Date.now()}`; copy.x += 24; copy.y += 24; copy.zIndex = Math.max(0, ...doc.blocks.map(block => block.zIndex)) + 1; doc.blocks.push(copy); selected = copy.id; snapshot(); render(); }
+  }
+  function setZoom(value) { zoom = Math.max(0.2, Math.min(1.4, Math.round(value * 100) / 100)); render(); }
+  function fitZoom() { const s = size(), available = Math.max(320, frame.clientWidth - 110); setZoom(Math.min(1, available / s.width)); }
+  function summary(block) { const text = String(block.content || '').replace(/\s+/g, ' ').trim(); return text ? text.slice(0, 24) : labelFor(block.type); }
+  function labelFor(type) { return ({ text:'Text', card:'Card', button:'Button', image:'Image', board:'Board', shape:'Shape', profile:'Profile', calendar:'Calendar', navigation:'Menu' })[type] || 'Block'; }
+  function debounce(fn, delay) { let timer = 0; return () => { clearTimeout(timer); timer = setTimeout(fn, delay); }; }
 })();

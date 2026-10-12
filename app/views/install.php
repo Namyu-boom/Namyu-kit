@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-$escape=static fn(mixed $value):string=>namyu_escape($value);$error='';$installed=namyu_db_configured()&&!isset($databaseError);
+$escape=static fn(mixed $value):string=>namyu_escape($value);$error='';$installed=(namyu_db_configured()||namyu_is_install_locked())&&!isset($databaseError);
 if($_SERVER['REQUEST_METHOD']==='POST'&&$installed){http_response_code(403);$error='설치가 이미 완료되었습니다.';}
 elseif($_SERVER['REQUEST_METHOD']==='POST'){
     if(!namyu_verify_csrf())$error='요청이 만료되었습니다. 다시 시도해 주세요.';
@@ -14,7 +14,7 @@ elseif($_SERVER['REQUEST_METHOD']==='POST'){
             if(file_put_contents($path,$contents,LOCK_EX)===false)throw new RuntimeException('설정 파일을 저장하지 못했습니다.');
             namyu_migrate();$db=namyu_db();$hash=password_hash($adminPassword,PASSWORD_DEFAULT);
             $stmt=$db->prepare('INSERT INTO users (username,email,display_name,password_hash,role,active) VALUES (?,?,?,? ,"owner",1) ON DUPLICATE KEY UPDATE email=VALUES(email),display_name=VALUES(display_name),password_hash=VALUES(password_hash),role="owner",active=1');
-            $stmt->execute([$adminName,$adminEmail,'관리자',$hash]);namyu_redirect('/login/?next=/admin/');
+            $stmt->execute([$adminName,$adminEmail,'관리자',$hash]);namyu_write_install_lock();namyu_redirect('/login/?next=/admin/');
         }catch(Throwable $exception){$error='MariaDB에 연결하거나 설치할 수 없습니다. 접속 정보와 DB 권한을 확인해 주세요.';}
     }
 }

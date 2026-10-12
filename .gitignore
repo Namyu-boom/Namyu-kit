@@ -1,0 +1,8 @@
+.tmp-avocado/
+globals.properties
+data/installed.lock
+data/uploads/*
+!data/uploads/.gitkeep
+*.log
+.DS_Store
+Thumbs.db
