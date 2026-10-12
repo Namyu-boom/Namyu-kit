@@ -1,0 +1,12 @@
+[
+  {
+    "id": 1,
+    "username": "admin",
+    "email": "admin@example.invalid",
+    "displayName": "관리자",
+    "passwordHash": "$2y$10$cSDdoAueVXVIqsrFIq.hT.BKHE5oZjuzz2.TSWYlYILXA1Z11/F9G",
+    "role": "admin",
+    "active": true,
+    "createdAt": "2026-10-12 00:00:00"
+  }
+]

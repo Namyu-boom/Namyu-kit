@@ -1,12 +1,38 @@
 services:
   preview:
-    image: php:8.3-apache
+    build:
+      context: .
+      dockerfile: Dockerfile.preview
     ports:
       - "8080:80"
     environment:
-      NAMYU_ADMIN_PASSWORD: namyu-preview
       NAMYU_DEMO_PROFILE: "true"
+      NAMYU_DB_HOST: database
+      NAMYU_DB_PORT: "3306"
+      NAMYU_DB_NAME: namyu
+      NAMYU_DB_USER: namyu
+      NAMYU_DB_PASSWORD: namyu-preview-db
+    depends_on:
+      database:
+        condition: service_healthy
     volumes:
       - ./public:/var/www/html:ro
       - ./app:/var/www/app:ro
       - ./data:/var/www/data
+  database:
+    image: mariadb:11.4
+    environment:
+      MARIADB_DATABASE: namyu
+      MARIADB_USER: namyu
+      MARIADB_PASSWORD: namyu-preview-db
+      MARIADB_ROOT_PASSWORD: namyu-preview-root
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - namyu-db:/var/lib/mysql
+
+volumes:
+  namyu-db:

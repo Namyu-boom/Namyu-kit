@@ -22,6 +22,28 @@ return [
             'href' => '/guide',
         ],
     ],
+    'header' => [
+        'brand' => 'NAMYU',
+        'design' => [
+            'layout' => 'left',
+            'height' => 76,
+            'background' => '#f0e9f5',
+            'text' => '#403747',
+            'accent' => '#816d8e',
+            'dropdown' => '#fffdfd',
+            'border' => '#ded3e4',
+            'logoStyle' => 'circle',
+            'visibility' => 'all',
+            'sticky' => false,
+            'shadow' => false,
+        ],
+        'menu' => [
+            ['label' => '안내', 'href' => '/guide'],
+            ['label' => '게시판', 'href' => '/board/notice'],
+            ['label' => '캐릭터', 'href' => '/characters'],
+            ['label' => '탐색', 'href' => '/explore'],
+        ],
+    ],
     'theme' => [
         'background' => '#f0e9f5',
         'surface' => '#fffdfd',

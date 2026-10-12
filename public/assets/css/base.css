@@ -131,32 +131,6 @@ a {
 @keyframes namyu-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(calc(var(--effect-distance) * -1)); } }
 @keyframes namyu-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.035); } }
 
-.canvas-effect-rain::after,
-.canvas-effect-stars::after {
-    position: absolute;
-    z-index: 900;
-    inset: 0;
-    pointer-events: none;
-    content: "";
-}
-
-.canvas-effect-rain::after {
-    opacity: 0.35;
-    background-image: repeating-linear-gradient(105deg, transparent 0 18px, #7ea5c8 19px 20px, transparent 21px 37px);
-    background-size: 70px 90px;
-    animation: namyu-weather-fall 1.2s linear infinite;
-}
-
-.canvas-effect-stars::after {
-    background-image: radial-gradient(circle, #fff 0 1px, transparent 1.5px), radial-gradient(circle, #d8c56c 0 1.5px, transparent 2px);
-    background-position: 0 0, 24px 32px;
-    background-size: 52px 52px, 70px 70px;
-    animation: namyu-stars 3s ease-in-out infinite alternate;
-}
-
-@keyframes namyu-weather-fall { to { background-position: -70px 90px; } }
-@keyframes namyu-stars { from { opacity: 0.3; } to { opacity: 0.85; } }
-
 .hover-lift,
 .hover-scale,
 .hover-rotate,
