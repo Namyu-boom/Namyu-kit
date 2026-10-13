@@ -11,6 +11,13 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     }elseif(($_POST['action']??'')==='delete'){
         if(namyu_delete_custom_page((string)($_POST['page_key']??'')))namyu_redirect('/admin/custom-pages?saved=1');
         $error='페이지를 삭제하지 못했습니다.';
+    }elseif(($_POST['action']??'')==='rename'){
+        if(namyu_rename_custom_page((string)($_POST['page_key']??''),(string)($_POST['label']??''),(string)($_POST['slug']??'')))namyu_redirect('/admin/custom-pages?renamed=1');
+        $error='이름 또는 주소를 변경하지 못했습니다. 이미 사용 중인 주소인지 확인해 주세요.';
+    }elseif(($_POST['action']??'')==='duplicate'){
+        $key=namyu_duplicate_custom_page((string)($_POST['page_key']??''),(string)($_POST['label']??''),(string)($_POST['slug']??''));
+        if($key!==null)namyu_redirect('/admin/pages/?page='.rawurlencode($key));
+        $error='복제할 이름과 주소를 확인해 주세요. 이미 사용 중인 주소일 수 있습니다.';
     }
 }
 $customPages=namyu_custom_pages();

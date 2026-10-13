@@ -38,7 +38,7 @@ foreach(array_keys($templates) as $key){
         <a class="admin-brand" href="/home">NAMYU KIT</a>
         <nav>
             <a href="/admin">◈ 디자인</a>
-            <a href="/admin/header">▰ 공통 헤더</a>
+            <a href="/admin/pages/?page=common-header">▰ 공통 표시 요소</a>
             <a href="/admin/menus">☰ 메뉴 관리</a>
             <a class="active" href="/admin/templates">▤ 템플릿 관리</a>
             <a href="/admin/pages">□ 페이지 편집</a>
@@ -61,7 +61,7 @@ foreach(array_keys($templates) as $key){
             <?php endforeach; ?>
         </nav>
         <div class="template-groups">
-            <section class="template-group" id="group-common"><header><div><h2>공통 요소</h2><p>모든 페이지에서 함께 사용하는 디자인</p></div><span>1개</span></header><div class="template-grid"><article class="template-card common-template-card"><div class="template-card-preview header-card-preview" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div class="template-card-body"><small>COMMON HEADER</small><h3>공통 헤더 템플릿</h3><code>텍스트 · 이미지 · 도형 · 버튼 · 메뉴</code></div><a href="/admin/pages/?page=common-header"><span>캔버스에서 편집</span><b>→</b></a></article></div></section>
+            <section class="template-group" id="group-common"><header><div><h2>공통 표시 요소</h2><p>모든 공개 페이지에 같은 위치로 표시되는 전체 화면 요소</p></div><span>1개</span></header><div class="template-grid"><article class="template-card common-template-card"><div class="template-card-preview header-card-preview" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div class="template-card-body"><small>GLOBAL SCREEN LAYER</small><h3>공통 표시 요소</h3><code>텍스트 · 이미지 · 도형 · 버튼 · 메뉴</code></div><a href="/admin/pages/?page=common-header"><span>캔버스에서 편집</span><b>→</b></a></article></div></section>
             <?php foreach($groups as $groupKey=>$group): if($group['keys']===[])continue; ?>
                 <section class="template-group" id="group-<?= $escape($groupKey) ?>">
                     <header><div><h2><?= $escape($group['label']) ?></h2><p><?= $escape($group['description']) ?></p></div><span><?= count($group['keys']) ?>개</span></header>

@@ -5,6 +5,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     if(!namyu_verify_csrf())$error='요청이 만료되었습니다. 다시 시도해 주세요.';
     elseif(($_POST['action']??'')==='profile'){if(namyu_update_user((int)$user['id'],$_POST,false)){$success='회원 정보를 저장했습니다.';$user=namyu_current_user();}else $error='회원 정보를 저장하지 못했습니다.';}
     elseif(($_POST['action']??'')==='password'){if((string)($_POST['next_password']??'')!==(string)($_POST['next_password_confirm']??''))$error='새 비밀번호 확인이 일치하지 않습니다.';elseif(namyu_change_password((int)$user['id'],(string)($_POST['current_password']??''),(string)($_POST['next_password']??''),false))$success='비밀번호를 변경했습니다.';else $error='현재 비밀번호와 새 비밀번호를 확인해 주세요.';}
+    elseif(($_POST['action']??'')==='withdraw'){if((string)($_POST['confirmation']??'')!=='회원 탈퇴')$error='확인 문구를 정확히 입력해 주세요.';elseif(namyu_withdraw_user((int)$user['id'],(string)($_POST['current_password']??''))){namyu_logout_user();namyu_redirect('/home?withdrawn=1');}else $error='현재 비밀번호를 확인해 주세요. 마지막 소유자 계정은 탈퇴할 수 없습니다.';}
 }
 $stmt=namyu_db()->prepare('SELECT p.id,p.title,p.created_at AS createdAt,b.slug,b.name AS boardName FROM posts p JOIN boards b ON b.id=p.board_id WHERE p.author_id=? ORDER BY p.id DESC LIMIT 20');$stmt->execute([(int)$user['id']]);$myPosts=$stmt->fetchAll()?:[];
 ?>

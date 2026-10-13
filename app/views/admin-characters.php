@@ -4,7 +4,7 @@ if(!namyu_is_admin())namyu_redirect('/admin');
 $escape=static fn(mixed $value):string=>namyu_escape($value);$error='';$editId=max(0,(int)($_GET['edit']??0));$editing=$editId>0?namyu_character($editId,true):null;
 if($_SERVER['REQUEST_METHOD']==='POST'){
     if(!namyu_verify_csrf())$error='요청이 만료되었습니다. 다시 시도해 주세요.';
-    else{$action=(string)($_POST['action']??'save');if($action==='delete'){if(namyu_delete_character(max(0,(int)($_POST['character_id']??0))))namyu_redirect('/admin/characters?saved=1');else $error='삭제하지 못했습니다.';}else{$saved=namyu_save_character($_POST,max(0,(int)($_POST['character_id']??0))?:null,true);if($saved!==null)namyu_redirect('/admin/characters?saved=1');$error='이름과 프로필을 입력해 주세요.';}}
+    else{$action=(string)($_POST['action']??'save');if($action==='delete'){if(namyu_delete_character(max(0,(int)($_POST['character_id']??0))))namyu_redirect('/admin/characters?saved=1');else $error='삭제하지 못했습니다.';}else{if(($_FILES['image']['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_NO_FILE){$image=namyu_store_uploaded_image($_FILES['image']??null);if($image===null)$error='이미지는 5MB 이하의 PNG, JPEG, WebP, GIF 파일만 올릴 수 있습니다.';else $_POST['imagePath']=$image;}if($error===''){$saved=namyu_save_character($_POST,max(0,(int)($_POST['character_id']??0))?:null,true);if($saved!==null)namyu_redirect('/admin/characters?saved=1');$error='이름과 프로필을 입력해 주세요.';}}}
 }
 $q=trim((string)($_GET['q']??''));$characters=namyu_characters(true,$q);
 ?>

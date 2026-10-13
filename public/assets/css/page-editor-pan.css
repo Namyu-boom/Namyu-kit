@@ -1,0 +1,6 @@
+.editor-workspace{min-height:0;overflow:hidden}
+.canvas-frame{height:calc(100% - 78px);min-height:0;overscroll-behavior:contain}
+.canvas-frame.is-panning,.canvas-frame.is-panning *{cursor:grabbing!important;user-select:none!important}
+.common-preview-layer{position:absolute;inset:0;z-index:1500;pointer-events:none;overflow:visible}
+.common-preview-layer .canvas-block{pointer-events:none;opacity:.72;outline:1px dashed #816d8e66;outline-offset:2px}
+.common-preview-badge{position:absolute;z-index:1600;top:12px;right:12px;padding:6px 9px;border-radius:999px;background:#403747d9;color:#fff;font-size:12px;font-weight:800;pointer-events:none}

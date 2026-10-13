@@ -4,7 +4,7 @@ $escape=static fn(mixed $value):string=>namyu_escape($value);$user=namyu_current
 if($_SERVER['REQUEST_METHOD']==='POST'){
     if($user===null)namyu_redirect('/login?next=/characters?mode=apply');
     elseif(!namyu_verify_csrf())$error='요청이 만료되었습니다. 다시 시도해 주세요.';
-    else{$saved=namyu_save_character($_POST,null,false);if($saved!==null)namyu_redirect('/characters?applied=1');$error='이름과 프로필을 입력해 주세요.';}
+    else{if(($_FILES['image']['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_NO_FILE){$image=namyu_store_uploaded_image($_FILES['image']??null);if($image===null)$error='이미지는 5MB 이하의 PNG, JPEG, WebP, GIF 파일만 올릴 수 있습니다.';else $_POST['imagePath']=$image;}if($error===''){$saved=namyu_save_character($_POST,null,false);if($saved!==null)namyu_redirect('/characters?applied=1');$error='이름과 프로필을 입력해 주세요.';}}
 }
 $character=$id>0?namyu_character($id,false):null;$q=trim((string)($_GET['q']??''));$characters=$id===0&&$mode!=='apply'?namyu_characters(false,$q):[];
 ?>

@@ -28,12 +28,12 @@ function namyu_admin_global_nav_html(string $currentPath): string
 {
     if($currentPath==='/admin/notices')$currentPath='/admin/boards';
     $groups=[
-        '디자인'=>[['/admin','기본 디자인'],['/admin/header','공통 헤더'],['/admin/menus','메뉴 관리']],
+        '디자인'=>[['/admin','기본 디자인'],['/admin/pages/?page=common-header','공통 표시 요소'],['/admin/menus','메뉴 관리']],
         '페이지·템플릿'=>[['/admin/templates','템플릿 관리'],['/admin/pages','페이지 템플릿 수정','shortcut']],
         '운영'=>[['/admin/boards','게시판 관리'],['/admin/members','회원 관리'],['/admin/characters','캐릭터 관리'],['/admin/world','세계관 관리'],['/admin/items','아이템·상점'],['/admin/explore','탐색 관리'],['/admin/fishing','낚시 관리'],['/admin/chat','채팅 관리'],['/admin/status','상태·로그'],['/admin/backup','백업·복원']],
     ];
     $groupHtml='';$flatLinks='';
-    foreach($groups as $groupLabel=>$items){$links='';$groupActive=false;foreach($items as $item){[$href,$label]=$item;$active=$currentPath===$href||($href!=='/admin'&&str_starts_with($currentPath,$href.'/'));$groupActive=$groupActive||$active;$suffix=($item[2]??'')==='shortcut'?'<b aria-label="바로가기">↗</b>':'';$link='<a href="'.namyu_escape($href).'"'.($active?' class="active" aria-current="page"':'').'><span>'.namyu_escape($label).'</span>'.$suffix.'</a>';$links.=$link;$flatLinks.=$link;}$groupHtml.='<details class="admin-nav-group"'.($groupActive?' open':'').'><summary>'.namyu_escape($groupLabel).'<i>⌄</i></summary><div>'.$links.'</div></details>';}
+    foreach($groups as $groupLabel=>$items){$links='';foreach($items as $item){[$href,$label]=$item;$active=$currentPath===$href||($href!=='/admin'&&str_starts_with($currentPath,$href.'/'));$suffix=($item[2]??'')==='shortcut'?'<b aria-label="바로가기">↗</b>':'';$link='<a href="'.namyu_escape($href).'"'.($active?' class="active" aria-current="page"':'').'><span>'.namyu_escape($label).'</span>'.$suffix.'</a>';$links.=$link;$flatLinks.=$link;}$groupHtml.='<details class="admin-nav-group"><summary>'.namyu_escape($groupLabel).'<i>⌄</i></summary><div>'.$links.'</div></details>';}
     return '<nav class="admin-global-nav" aria-label="관리자 공통 메뉴"><a class="admin-global-brand" href="/admin">NAMYU KIT</a><div class="admin-global-groups">'.$groupHtml.'</div><details class="admin-global-mobile"><summary>관리 메뉴</summary><div>'.$flatLinks.'</div></details><a class="admin-global-site" href="/home" target="_blank" rel="noopener">사이트 보기 ↗</a></nav>';
 }
 function namyu_admin_side_nav_html(string $currentPath): string
@@ -94,10 +94,11 @@ function namyu_migrate(): void
         'CREATE TABLE IF NOT EXISTS schema_migrations (version VARCHAR(40) PRIMARY KEY, applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
         'CREATE TABLE IF NOT EXISTS users (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, username VARCHAR(60) NOT NULL UNIQUE, email VARCHAR(190) NOT NULL UNIQUE, display_name VARCHAR(100) NOT NULL, password_hash VARCHAR(255) NOT NULL, role ENUM("member","admin","owner") NOT NULL DEFAULT "member", active TINYINT(1) NOT NULL DEFAULT 1, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
         'CREATE TABLE IF NOT EXISTS pages (page_key VARCHAR(80) PRIMARY KEY, document_json LONGTEXT NOT NULL, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+        'CREATE TABLE IF NOT EXISTS page_revisions (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, page_key VARCHAR(80) NOT NULL, document_json LONGTEXT NOT NULL, created_by BIGINT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX page_revision_list (page_key,id), CONSTRAINT fk_page_revision_user FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
         'CREATE TABLE IF NOT EXISTS custom_pages (page_key VARCHAR(80) PRIMARY KEY, slug VARCHAR(80) NOT NULL UNIQUE, label VARCHAR(100) NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
         'CREATE TABLE IF NOT EXISTS menu_templates (menu_id VARCHAR(80) PRIMARY KEY, page_key VARCHAR(80) NOT NULL UNIQUE, label VARCHAR(100) NOT NULL, source_template_key VARCHAR(80) NOT NULL, status ENUM("draft","applied") NOT NULL DEFAULT "applied", applied_at DATETIME NULL, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
         'CREATE TABLE IF NOT EXISTS notices (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, title VARCHAR(120) NOT NULL, content TEXT NOT NULL, pinned TINYINT(1) NOT NULL DEFAULT 0, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, INDEX notice_order (pinned, id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
-        'CREATE TABLE IF NOT EXISTS boards (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, slug VARCHAR(80) NOT NULL UNIQUE, name VARCHAR(100) NOT NULL, description VARCHAR(255) NOT NULL DEFAULT "", display_type ENUM("list","gallery") NOT NULL DEFAULT "list", read_permission ENUM("all","member","admin") NOT NULL DEFAULT "all", write_permission ENUM("member","admin") NOT NULL DEFAULT "member", comment_permission ENUM("member","admin") NOT NULL DEFAULT "member", thumbnail_width SMALLINT UNSIGNED NOT NULL DEFAULT 320, thumbnail_height SMALLINT UNSIGNED NOT NULL DEFAULT 240, thumbnail_fit ENUM("cover","contain") NOT NULL DEFAULT "cover", posts_per_page SMALLINT UNSIGNED NOT NULL DEFAULT 20, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+        'CREATE TABLE IF NOT EXISTS boards (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, slug VARCHAR(80) NOT NULL UNIQUE, name VARCHAR(100) NOT NULL, description VARCHAR(255) NOT NULL DEFAULT "", display_type ENUM("list","gallery","calendar") NOT NULL DEFAULT "list", read_permission ENUM("all","member","admin") NOT NULL DEFAULT "all", write_permission ENUM("member","admin") NOT NULL DEFAULT "member", comment_permission ENUM("member","admin") NOT NULL DEFAULT "member", thumbnail_width SMALLINT UNSIGNED NOT NULL DEFAULT 320, thumbnail_height SMALLINT UNSIGNED NOT NULL DEFAULT 240, thumbnail_fit ENUM("cover","contain") NOT NULL DEFAULT "cover", posts_per_page SMALLINT UNSIGNED NOT NULL DEFAULT 20, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
         'CREATE TABLE IF NOT EXISTS posts (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, board_id BIGINT UNSIGNED NOT NULL, author_id BIGINT UNSIGNED NULL, title VARCHAR(200) NOT NULL, content MEDIUMTEXT NOT NULL, category VARCHAR(60) NOT NULL DEFAULT "", tags VARCHAR(255) NOT NULL DEFAULT "", thumbnail_path VARCHAR(255) NULL, is_notice TINYINT(1) NOT NULL DEFAULT 0, status ENUM("draft","published","hidden") NOT NULL DEFAULT "published", view_count BIGINT UNSIGNED NOT NULL DEFAULT 0, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, INDEX post_list (board_id,status,is_notice,id), INDEX post_search (board_id,status,category,title), CONSTRAINT fk_posts_board FOREIGN KEY (board_id) REFERENCES boards(id) ON DELETE CASCADE, CONSTRAINT fk_posts_author FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE SET NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
         ,'CREATE TABLE IF NOT EXISTS characters (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, owner_id BIGINT UNSIGNED NULL, name VARCHAR(100) NOT NULL, summary VARCHAR(255) NOT NULL DEFAULT "", profile TEXT NOT NULL, image_path VARCHAR(255) NULL, growth_stage VARCHAR(80) NOT NULL DEFAULT "", status ENUM("pending","approved","rejected","hidden") NOT NULL DEFAULT "pending", created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, INDEX character_list (status,id), CONSTRAINT fk_characters_owner FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE SET NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
         ,'CREATE TABLE IF NOT EXISTS world_documents (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, slug VARCHAR(80) NOT NULL UNIQUE, title VARCHAR(160) NOT NULL, category VARCHAR(80) NOT NULL DEFAULT "", summary VARCHAR(255) NOT NULL DEFAULT "", content MEDIUMTEXT NOT NULL, status ENUM("draft","published","hidden") NOT NULL DEFAULT "draft", created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, INDEX world_list (status,category,id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
@@ -116,14 +117,17 @@ function namyu_migrate(): void
         ,'CREATE TABLE IF NOT EXISTS chat_reports (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, message_id BIGINT UNSIGNED NOT NULL, reporter_id BIGINT UNSIGNED NULL, reason VARCHAR(255) NOT NULL DEFAULT "", status ENUM("open","resolved") NOT NULL DEFAULT "open", created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT fk_chat_report_message FOREIGN KEY (message_id) REFERENCES chat_messages(id) ON DELETE CASCADE, CONSTRAINT fk_chat_report_user FOREIGN KEY (reporter_id) REFERENCES users(id) ON DELETE SET NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
         ,'CREATE TABLE IF NOT EXISTS audit_logs (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, user_id BIGINT UNSIGNED NULL, action VARCHAR(80) NOT NULL, target_type VARCHAR(80) NOT NULL DEFAULT "", target_id VARCHAR(80) NOT NULL DEFAULT "", detail VARCHAR(255) NOT NULL DEFAULT "", ip_address VARCHAR(64) NOT NULL DEFAULT "", created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX audit_list (created_at,action), CONSTRAINT fk_audit_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
         ,'CREATE TABLE IF NOT EXISTS post_comments (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, post_id BIGINT UNSIGNED NOT NULL, parent_id BIGINT UNSIGNED NULL, author_id BIGINT UNSIGNED NULL, content TEXT NOT NULL, status ENUM("visible","hidden") NOT NULL DEFAULT "visible", created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, INDEX comment_list (post_id,parent_id,id), CONSTRAINT fk_comment_post FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE, CONSTRAINT fk_comment_parent FOREIGN KEY (parent_id) REFERENCES post_comments(id) ON DELETE CASCADE, CONSTRAINT fk_comment_author FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE SET NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+        ,'CREATE TABLE IF NOT EXISTS post_images (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, post_id BIGINT UNSIGNED NOT NULL, image_path VARCHAR(255) NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX post_image_list (post_id,id), CONSTRAINT fk_post_image_post FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
         ,'CREATE TABLE IF NOT EXISTS content_reports (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, reporter_id BIGINT UNSIGNED NULL, target_type VARCHAR(40) NOT NULL, target_id BIGINT UNSIGNED NOT NULL, reason VARCHAR(255) NOT NULL DEFAULT "", status ENUM("open","resolved") NOT NULL DEFAULT "open", created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX report_list (status,target_type,target_id), CONSTRAINT fk_content_report_user FOREIGN KEY (reporter_id) REFERENCES users(id) ON DELETE SET NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
         ,'CREATE TABLE IF NOT EXISTS login_attempts (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, identifier VARCHAR(190) NOT NULL, ip_address VARCHAR(64) NOT NULL DEFAULT "", success TINYINT(1) NOT NULL DEFAULT 0, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX login_attempt_lookup (identifier,ip_address,created_at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+        ,'CREATE TABLE IF NOT EXISTS remember_tokens (selector CHAR(24) PRIMARY KEY, user_id BIGINT UNSIGNED NOT NULL, token_hash CHAR(64) NOT NULL, expires_at DATETIME NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX remember_token_expiry (expires_at), CONSTRAINT fk_remember_token_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
     ];foreach($statements as $sql)$db->exec($sql);
     $db->prepare('INSERT IGNORE INTO schema_migrations (version) VALUES (?)')->execute(['2026-10-13-core']);
     foreach([
         'ALTER TABLE boards ADD COLUMN read_permission ENUM("all","member","admin") NOT NULL DEFAULT "all" AFTER display_type',
         'ALTER TABLE boards ADD COLUMN write_permission ENUM("member","admin") NOT NULL DEFAULT "member" AFTER read_permission',
         'ALTER TABLE boards ADD COLUMN comment_permission ENUM("member","admin") NOT NULL DEFAULT "member" AFTER write_permission',
+        'ALTER TABLE boards MODIFY COLUMN display_type ENUM("list","gallery","calendar") NOT NULL DEFAULT "list"',
         'ALTER TABLE posts ADD COLUMN category VARCHAR(60) NOT NULL DEFAULT "" AFTER content',
         'ALTER TABLE posts ADD COLUMN tags VARCHAR(255) NOT NULL DEFAULT "" AFTER category',
         'ALTER TABLE posts ADD INDEX post_search (board_id,status,category,title)',
@@ -146,7 +150,7 @@ function namyu_boards(): array
 function namyu_update_board(int $id,array $input): bool
 {
     $name=mb_substr(trim((string)($input['name']??'')),0,100);if($id<1||$name==='')return false;
-    $description=mb_substr(trim((string)($input['description']??'')),0,255);$type=in_array($input['displayType']??'',['list','gallery'],true)?$input['displayType']:'list';$fit=in_array($input['thumbnailFit']??'',['cover','contain'],true)?$input['thumbnailFit']:'cover';$width=max(80,min(1920,(int)($input['thumbnailWidth']??320)));$height=max(80,min(1920,(int)($input['thumbnailHeight']??240)));$perPage=max(5,min(100,(int)($input['postsPerPage']??20)));
+    $description=mb_substr(trim((string)($input['description']??'')),0,255);$type=in_array($input['displayType']??'',['list','gallery','calendar'],true)?$input['displayType']:'list';$fit=in_array($input['thumbnailFit']??'',['cover','contain'],true)?$input['thumbnailFit']:'cover';$width=max(80,min(1920,(int)($input['thumbnailWidth']??320)));$height=max(80,min(1920,(int)($input['thumbnailHeight']??240)));$perPage=max(5,min(500,(int)($input['postsPerPage']??20)));
     $read=in_array($input['readPermission']??'',['all','member','admin'],true)?$input['readPermission']:'all';$write=in_array($input['writePermission']??'',['member','admin'],true)?$input['writePermission']:'member';$comment=in_array($input['commentPermission']??'',['member','admin'],true)?$input['commentPermission']:'member';
     $stmt=namyu_db()->prepare('UPDATE boards SET name=?,description=?,display_type=?,read_permission=?,write_permission=?,comment_permission=?,thumbnail_width=?,thumbnail_height=?,thumbnail_fit=?,posts_per_page=? WHERE id=?');return $stmt->execute([$name,$description,$type,$read,$write,$comment,$width,$height,$fit,$perPage,$id]);
 }
@@ -180,6 +184,11 @@ function namyu_public_board_post_count(int $boardId,string $query='',string $cat
     if($category!==''){$where[]='category=?';$params[]=$category;}
     $stmt=namyu_db()->prepare('SELECT COUNT(*) FROM posts WHERE '.implode(' AND ',$where));$stmt->execute($params);return (int)$stmt->fetchColumn();
 }
+function namyu_public_board_calendar_posts(int $boardId,string $month,int $limit=100): array
+{
+    if(preg_match('/^\d{4}-\d{2}$/',$month)!==1)$month=date('Y-m');$start=$month.'-01 00:00:00';$end=date('Y-m-d H:i:s',strtotime($start.' +1 month'));$limit=max(5,min(500,$limit));
+    $stmt=namyu_db()->prepare("SELECT p.id,p.title,p.category,p.created_at AS createdAt,u.display_name AS authorName FROM posts p LEFT JOIN users u ON u.id=p.author_id WHERE p.board_id=? AND p.status='published' AND p.created_at>=? AND p.created_at<? ORDER BY p.created_at ASC,p.id ASC LIMIT {$limit}");$stmt->execute([$boardId,$start,$end]);return $stmt->fetchAll()?:[];
+}
 function namyu_board_categories(int $boardId): array
 {
     $stmt=namyu_db()->prepare("SELECT DISTINCT category FROM posts WHERE board_id=? AND status='published' AND category<>'' ORDER BY category");$stmt->execute([$boardId]);return array_values(array_filter(array_map('strval',$stmt->fetchAll(PDO::FETCH_COLUMN)?:[])));
@@ -191,15 +200,31 @@ function namyu_board_post(int $boardId,int $postId,bool $admin=false): ?array
 }
 function namyu_post_comments(int $postId,bool $admin=false): array
 {
-    $stmt=namyu_db()->prepare('SELECT c.id,c.post_id AS postId,c.parent_id AS parentId,c.author_id AS authorId,c.content,c.status,c.created_at AS createdAt,u.display_name AS authorName FROM post_comments c LEFT JOIN users u ON u.id=c.author_id WHERE c.post_id=?'.($admin?'':' AND c.status="visible"').' ORDER BY COALESCE(c.parent_id,c.id),c.parent_id IS NOT NULL,c.id');$stmt->execute([$postId]);return $stmt->fetchAll()?:[];
+    $stmt=namyu_db()->prepare('SELECT c.id,c.post_id AS postId,c.parent_id AS parentId,c.author_id AS authorId,c.content,c.status,c.created_at AS createdAt,c.updated_at AS updatedAt,u.display_name AS authorName FROM post_comments c LEFT JOIN users u ON u.id=c.author_id WHERE c.post_id=?'.($admin?'':' AND c.status="visible"').' ORDER BY COALESCE(c.parent_id,c.id),c.parent_id IS NOT NULL,c.id');$stmt->execute([$postId]);return $stmt->fetchAll()?:[];
+}
+function namyu_post_comment(int $postId,int $commentId,bool $admin=false): ?array
+{
+    $stmt=namyu_db()->prepare('SELECT c.id,c.post_id AS postId,c.parent_id AS parentId,c.author_id AS authorId,c.content,c.status,c.created_at AS createdAt,c.updated_at AS updatedAt,u.display_name AS authorName FROM post_comments c LEFT JOIN users u ON u.id=c.author_id WHERE c.post_id=? AND c.id=?'.($admin?'':' AND c.status="visible"'));$stmt->execute([$postId,$commentId]);$row=$stmt->fetch();return is_array($row)?$row:null;
 }
 function namyu_save_post_comment(int $postId,int $authorId,string $content,int $parentId=0): ?int
 {
-    $content=mb_substr(trim($content),0,10000);if($postId<1||$authorId<1||$content==='')return null;$parentId=max(0,$parentId);$stmt=namyu_db()->prepare('INSERT INTO post_comments (post_id,parent_id,author_id,content) VALUES (?,?,?,?)');if(!$stmt->execute([$postId,$parentId?:null,$authorId,$content]))return null;return (int)namyu_db()->lastInsertId();
+    $content=mb_substr(trim($content),0,10000);if($postId<1||$authorId<1||$content==='')return null;$parentId=max(0,$parentId);if($parentId>0){$parent=namyu_post_comment($postId,$parentId,true);if($parent===null)return null;$parentId=(int)($parent['parentId']??0)?:$parentId;}$stmt=namyu_db()->prepare('INSERT INTO post_comments (post_id,parent_id,author_id,content) VALUES (?,?,?,?)');if(!$stmt->execute([$postId,$parentId?:null,$authorId,$content]))return null;return (int)namyu_db()->lastInsertId();
+}
+function namyu_can_manage_comment(array $comment,?array $user=null): bool
+{
+    $user??=namyu_current_user();if($user===null)return false;if(in_array((string)($user['role']??'member'),['admin','owner'],true))return true;return (int)($comment['authorId']??0)===(int)($user['id']??0);
+}
+function namyu_update_post_comment(int $postId,int $commentId,string $content): bool
+{
+    $content=mb_substr(trim($content),0,10000);if($content==='')return false;$stmt=namyu_db()->prepare('UPDATE post_comments SET content=? WHERE post_id=? AND id=? AND status="visible"');$stmt->execute([$content,$postId,$commentId]);return $stmt->rowCount()>0;
 }
 function namyu_hide_post_comment(int $commentId): bool
 {
     $stmt=namyu_db()->prepare('UPDATE post_comments SET status="hidden" WHERE id=?');$stmt->execute([$commentId]);return $stmt->rowCount()>0;
+}
+function namyu_hide_board_post(int $postId): bool
+{
+    $stmt=namyu_db()->prepare('UPDATE posts SET status="hidden" WHERE id=?');$stmt->execute([$postId]);return $stmt->rowCount()>0;
 }
 function namyu_report_content(int $reporterId,string $targetType,int $targetId,string $reason): bool
 {
@@ -209,13 +234,33 @@ function namyu_content_reports(): array
 {
     $rows=namyu_db()->query('SELECT r.id,r.target_type AS targetType,r.target_id AS targetId,r.reason,r.status,r.created_at AS createdAt,u.display_name AS reporterName FROM content_reports r LEFT JOIN users u ON u.id=r.reporter_id ORDER BY r.id DESC')->fetchAll();return $rows?:[];
 }
+function namyu_resolve_content_report(int $reportId,bool $hideTarget=false): bool
+{
+    $stmt=namyu_db()->prepare('SELECT target_type,target_id,status FROM content_reports WHERE id=?');$stmt->execute([$reportId]);$report=$stmt->fetch();if(!is_array($report))return false;
+    if($hideTarget){$hidden=match((string)$report['target_type']){'post'=>namyu_hide_board_post((int)$report['target_id']),'comment'=>namyu_hide_post_comment((int)$report['target_id']),default=>false};if(!$hidden)return false;}
+    $stmt=namyu_db()->prepare('UPDATE content_reports SET status="resolved" WHERE id=?');$stmt->execute([$reportId]);namyu_audit($hideTarget?'report.hide_target':'report.resolve','content-report',(string)$reportId,(string)$report['target_type'].'#'.(int)$report['target_id']);return true;
+}
 function namyu_save_board_post(int $boardId,array $input,?int $postId=null): ?int
 {
     $title=mb_substr(trim((string)($input['title']??'')),0,200);$content=mb_substr(trim((string)($input['content']??'')),0,50000);if($boardId<1||$title===''||$content==='')return null;
-    $status=in_array($input['status']??'published',['draft','published','hidden'],true)?$input['status']:'published';$isNotice=isset($input['isNotice'])?1:0;$category=mb_substr(trim((string)($input['category']??'')),0,60);$tags=mb_substr(trim((string)($input['tags']??'')),0,255);$thumbnail=trim((string)($input['thumbnailPath']??''));if($thumbnail!==''&&preg_match('#^/media\?file=[a-f0-9]{32}\.(?:png|jpe?g|webp|gif)$#',$thumbnail)!==1)$thumbnail='';
+    $status=in_array($input['status']??'published',['draft','published','hidden'],true)?$input['status']:'published';$isNotice=isset($input['isNotice'])?1:0;$category=mb_substr(trim((string)($input['category']??'')),0,60);$tags=mb_substr(trim((string)($input['tags']??'')),0,255);$thumbnail=trim((string)($input['thumbnailPath']??''));if($thumbnail!==''&&preg_match('#^/media\?file=[a-f0-9]{32}(?:-thumb)?\.(?:png|jpe?g|webp|gif)$#',$thumbnail)!==1)$thumbnail='';
     $author=namyu_current_user();$authorId=$author===null?null:(int)$author['id'];
-    if($postId!==null&&$postId>0){$stmt=namyu_db()->prepare('UPDATE posts SET title=?,content=?,category=?,tags=?,thumbnail_path=?,is_notice=?,status=? WHERE board_id=? AND id=?');return $stmt->execute([$title,$content,$category,$tags,$thumbnail!==''?$thumbnail:null,$isNotice,$status,$boardId,$postId])?$postId:null;}
-    $stmt=namyu_db()->prepare('INSERT INTO posts (board_id,author_id,title,content,category,tags,thumbnail_path,is_notice,status) VALUES (?,?,?,?,?,?,?,?,?)');if(!$stmt->execute([$boardId,$authorId,$title,$content,$category,$tags,$thumbnail!==''?$thumbnail:null,$isNotice,$status]))return null;return (int)namyu_db()->lastInsertId();
+    if($postId!==null&&$postId>0){$stmt=namyu_db()->prepare('UPDATE posts SET title=?,content=?,category=?,tags=?,thumbnail_path=?,is_notice=?,status=? WHERE board_id=? AND id=?');if(!$stmt->execute([$title,$content,$category,$tags,$thumbnail!==''?$thumbnail:null,$isNotice,$status,$boardId,$postId]))return null;namyu_add_post_images($postId,$_FILES['images']??null);return $postId;}
+    $stmt=namyu_db()->prepare('INSERT INTO posts (board_id,author_id,title,content,category,tags,thumbnail_path,is_notice,status) VALUES (?,?,?,?,?,?,?,?,?)');if(!$stmt->execute([$boardId,$authorId,$title,$content,$category,$tags,$thumbnail!==''?$thumbnail:null,$isNotice,$status]))return null;$saved=(int)namyu_db()->lastInsertId();namyu_add_post_images($saved,$_FILES['images']??null);return $saved;
+}
+function namyu_post_images(int $postId): array
+{
+    if($postId<1)return [];$stmt=namyu_db()->prepare('SELECT id,image_path AS imagePath FROM post_images WHERE post_id=? ORDER BY id');$stmt->execute([$postId]);return $stmt->fetchAll()?:[];
+}
+function namyu_add_post_images(int $postId,mixed $uploads,int $maxImages=5): int
+{
+    if($postId<1||!is_array($uploads)||!is_array($uploads['name']??null))return 0;$remaining=max(0,$maxImages-count(namyu_post_images($postId)));if($remaining===0)return 0;$added=0;
+    foreach(array_keys($uploads['name']) as $index){if($added>=$remaining)break;$file=[];foreach(['name','type','tmp_name','error','size'] as $key)$file[$key]=$uploads[$key][$index]??null;if(($file['error']??UPLOAD_ERR_NO_FILE)===UPLOAD_ERR_NO_FILE)continue;$image=namyu_store_uploaded_image($file);if($image===null)continue;$stmt=namyu_db()->prepare('INSERT INTO post_images (post_id,image_path) VALUES (?,?)');if($stmt->execute([$postId,$image]))$added++;}
+    if($added>0)namyu_audit('post.images.add','post',(string)$postId,(string)$added);return $added;
+}
+function namyu_delete_post_image(int $postId,int $imageId): bool
+{
+    if($postId<1||$imageId<1)return false;$stmt=namyu_db()->prepare('DELETE FROM post_images WHERE id=? AND post_id=?');$stmt->execute([$imageId,$postId]);if($stmt->rowCount()>0){namyu_audit('post.image.delete','post',(string)$postId,(string)$imageId);return true;}return false;
 }
 function namyu_delete_board_post(int $boardId,int $postId): bool
 {
@@ -383,7 +428,7 @@ function namyu_is_install_locked(): bool { return is_file(namyu_install_lock_pat
 function namyu_write_install_lock(): void { @file_put_contents(namyu_install_lock_path(),date(DATE_ATOM),LOCK_EX); }
 function namyu_backup_tables(): array
 {
-    return ['schema_migrations','settings','users','pages','custom_pages','menu_templates','notices','boards','posts','post_comments','characters','world_documents','economy_items','user_wallets','user_inventory','shop_orders','explore_regions','explore_logs','fishing_spots','fish_entries','fishing_logs','chat_rooms','chat_members','chat_messages','chat_reports','content_reports','audit_logs'];
+    return ['schema_migrations','settings','users','pages','page_revisions','custom_pages','menu_templates','notices','boards','posts','post_images','post_comments','characters','world_documents','economy_items','user_wallets','user_inventory','shop_orders','explore_regions','explore_logs','fishing_spots','fish_entries','fishing_logs','chat_rooms','chat_members','chat_messages','chat_reports','content_reports','audit_logs'];
 }
 function namyu_create_backup(): array
 {
@@ -395,13 +440,27 @@ function namyu_restore_backup(array $backup): bool
 }
 function namyu_used_media_files(): array
 {
-    $used=[];$db=namyu_db();foreach(['pages'=>'document_json','posts'=>'thumbnail_path','characters'=>'image_path','economy_items'=>'image_path','explore_regions'=>'image_path'] as $table=>$column){try{$rows=$db->query('SELECT `'.$column.'` FROM `'.$table.'`')->fetchAll(PDO::FETCH_COLUMN)?:[];foreach($rows as $value){if(preg_match_all('/[a-f0-9]{32}\.(?:png|jpe?g|webp|gif)/',(string)$value,$matches))foreach($matches[0] as $file)$used[$file]=true;}}catch(Throwable){}}return array_keys($used);
+    $used=[];$db=namyu_db();foreach(['pages'=>'document_json','posts'=>'thumbnail_path','post_images'=>'image_path','characters'=>'image_path','economy_items'=>'image_path','explore_regions'=>'image_path'] as $table=>$column){try{$rows=$db->query('SELECT `'.$column.'` FROM `'.$table.'`')->fetchAll(PDO::FETCH_COLUMN)?:[];foreach($rows as $value){if(preg_match_all('/[a-f0-9]{32}(?:-thumb)?\.(?:png|jpe?g|webp|gif)/',(string)$value,$matches))foreach($matches[0] as $file){$used[$file]=true;if(str_contains($file,'-thumb.'))$used[str_replace('-thumb.','.', $file)]=true;}}}catch(Throwable){}}return array_keys($used);
 }
 function namyu_cleanup_unused_media(): int
 {
-    $dir=namyu_data_path('uploads');if(!is_dir($dir))return 0;$used=array_fill_keys(namyu_used_media_files(),true);$deleted=0;foreach(scandir($dir)?:[] as $file){if(!preg_match('/^[a-f0-9]{32}\.(?:png|jpe?g|webp|gif)$/',$file))continue;if(isset($used[$file]))continue;$path=$dir.DIRECTORY_SEPARATOR.$file;if(is_file($path)&&@unlink($path))$deleted++;}if($deleted>0)namyu_audit('media.cleanup','media','unused',(string)$deleted);return $deleted;
+    $dir=namyu_data_path('uploads');if(!is_dir($dir))return 0;$used=array_fill_keys(namyu_used_media_files(),true);$deleted=0;foreach(scandir($dir)?:[] as $file){if(!preg_match('/^[a-f0-9]{32}(?:-thumb)?\.(?:png|jpe?g|webp|gif)$/',$file))continue;if(isset($used[$file]))continue;$path=$dir.DIRECTORY_SEPARATOR.$file;if(is_file($path)&&@unlink($path))$deleted++;}if($deleted>0)namyu_audit('media.cleanup','media','unused',(string)$deleted);return $deleted;
 }
-function namyu_media_path(string $file): ?string { if(preg_match('/^[a-f0-9]{32}\.(?:png|jpe?g|webp|gif)$/',$file)!==1)return null; return namyu_data_path('uploads'.DIRECTORY_SEPARATOR.$file); }
+function namyu_media_path(string $file): ?string { if(preg_match('/^[a-f0-9]{32}(?:-thumb)?\.(?:png|jpe?g|webp|gif)$/',$file)!==1)return null; return namyu_data_path('uploads'.DIRECTORY_SEPARATOR.$file); }
+function namyu_store_uploaded_image(mixed $upload,int $maxBytes=5242880,?string &$thumbnailUrl=null): ?string
+{
+    if(!is_array($upload)||($upload['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK||(int)($upload['size']??0)<1||(int)($upload['size']??0)>$maxBytes)return null;
+    $tmp=(string)($upload['tmp_name']??'');if($tmp===''||!is_uploaded_file($tmp))return null;
+    $mime=(new finfo(FILEINFO_MIME_TYPE))->file($tmp);$extensions=['image/png'=>'png','image/jpeg'=>'jpg','image/webp'=>'webp','image/gif'=>'gif'];$dimensions=@getimagesize($tmp);
+    if(!isset($extensions[$mime])||!is_array($dimensions)||(int)($dimensions[0]??0)<1||(int)($dimensions[1]??0)<1||(int)$dimensions[0]>4096||(int)$dimensions[1]>4096)return null;
+    $directory=namyu_data_path('uploads');if(!is_dir($directory)&&!mkdir($directory,0750,true)&&!is_dir($directory))return null;
+    $name=bin2hex(random_bytes(16)).'.'.$extensions[$mime];$destination=$directory.DIRECTORY_SEPARATOR.$name;if(!move_uploaded_file($tmp,$destination))return null;$thumbnailUrl=namyu_create_image_thumbnail($destination,$name,$directory);
+    namyu_audit('upload.image','media',$name,(string)$upload['size']);return '/media?file='.$name;
+}
+function namyu_create_image_thumbnail(string $source,string $name,string $directory): ?string
+{
+    if(!function_exists('imagecreatetruecolor'))return null;$info=@getimagesize($source);if(!is_array($info))return null;[$width,$height]=$info;if($width<1||$height<1)return null;$scale=min(1,640/$width,480/$height);$targetWidth=max(1,(int)round($width*$scale));$targetHeight=max(1,(int)round($height*$scale));$loader=match($info['mime']??''){'image/jpeg'=>'imagecreatefromjpeg','image/png'=>'imagecreatefrompng','image/gif'=>'imagecreatefromgif','image/webp'=>'imagecreatefromwebp',default=>null};if($loader===null||!function_exists($loader))return null;$input=@$loader($source);if(!$input)return null;$output=imagecreatetruecolor($targetWidth,$targetHeight);$background=imagecolorallocate($output,255,255,255);imagefill($output,0,0,$background);imagecopyresampled($output,$input,0,0,0,0,$targetWidth,$targetHeight,$width,$height);$thumb=preg_replace('/\.[^.]+$/','-thumb.jpg',$name);$ok=$thumb!==null&&imagejpeg($output,$directory.DIRECTORY_SEPARATOR.$thumb,84);imagedestroy($input);imagedestroy($output);return $ok?'/media?file='.$thumb:null;
+}
 function namyu_csrf_token(): string { if(!isset($_SESSION['csrf_token'])||!is_string($_SESSION['csrf_token']))$_SESSION['csrf_token']=bin2hex(random_bytes(32)); return $_SESSION['csrf_token']; }
 function namyu_verify_csrf(): bool { $value=$_POST['csrf_token']??''; return is_string($value)&&hash_equals(namyu_csrf_token(),$value); }
 function namyu_users(): array
@@ -429,6 +488,12 @@ function namyu_change_password(int $id,string $current,string $next,bool $admin=
 {
     $user=namyu_user($id);if($user===null||mb_strlen($next)<8)return false;if(!$admin&&!password_verify($current,(string)$user['passwordHash']))return false;$stmt=namyu_db()->prepare('UPDATE users SET password_hash=? WHERE id=?');return $stmt->execute([password_hash($next,PASSWORD_DEFAULT),$id]);
 }
+function namyu_withdraw_user(int $id,string $password): bool
+{
+    $user=namyu_user($id);if($user===null||!password_verify($password,(string)$user['passwordHash']))return false;
+    if((string)$user['role']==='owner'){try{$owners=(int)namyu_db()->query("SELECT COUNT(*) FROM users WHERE role='owner' AND active=1")->fetchColumn();if($owners<2)return false;}catch(Throwable){return false;}}
+    try{$stmt=namyu_db()->prepare('DELETE FROM users WHERE id=?');$stmt->execute([$id]);return $stmt->rowCount()>0;}catch(Throwable){return false;}
+}
 function namyu_current_user(): ?array
 {
     $userId=(int)($_SESSION['user_id']??0);if($userId<1)return null;
@@ -448,8 +513,31 @@ function namyu_authenticate_user(string $identifier,string $password): ?array
     $stmt=namyu_db()->prepare('INSERT INTO login_attempts (identifier,ip_address,success) VALUES (?,?,0)');$stmt->execute([$identifier,$ip]);
     return null;
 }
-function namyu_login_user(array $user): void { session_regenerate_id(true);$_SESSION['user_id']=(int)$user['id']; }
-function namyu_logout_user(): void { $_SESSION=[];session_regenerate_id(true); }
+function namyu_remember_cookie_options(int $expires): array
+{
+    $isHttps=isset($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off';
+    return ['expires'=>$expires,'path'=>'/','secure'=>$isHttps,'httponly'=>true,'samesite'=>'Lax'];
+}
+function namyu_forget_remembered_login(): void
+{
+    $value=(string)($_COOKIE['namyu_remember']??'');$selector=strtok($value,'.');
+    if(is_string($selector)&&preg_match('/^[a-f0-9]{24}$/',$selector)===1){try{$stmt=namyu_db()->prepare('DELETE FROM remember_tokens WHERE selector=?');$stmt->execute([$selector]);}catch(Throwable){}}
+    setcookie('namyu_remember','',namyu_remember_cookie_options(time()-3600));unset($_COOKIE['namyu_remember']);
+}
+function namyu_remember_login(int $userId): void
+{
+    namyu_forget_remembered_login();$selector=bin2hex(random_bytes(12));$validator=bin2hex(random_bytes(32));$expires=time()+60*60*24*30;
+    $stmt=namyu_db()->prepare('INSERT INTO remember_tokens (selector,user_id,token_hash,expires_at) VALUES (?,?,?,FROM_UNIXTIME(?))');$stmt->execute([$selector,$userId,hash('sha256',$validator),$expires]);
+    setcookie('namyu_remember',$selector.'.'.$validator,namyu_remember_cookie_options($expires));$_COOKIE['namyu_remember']=$selector.'.'.$validator;
+}
+function namyu_restore_remembered_login(): void
+{
+    if(isset($_SESSION['user_id']))return;$value=(string)($_COOKIE['namyu_remember']??'');$parts=explode('.',$value,2);
+    if(count($parts)!==2||preg_match('/^[a-f0-9]{24}$/',$parts[0])!==1||preg_match('/^[a-f0-9]{64}$/',$parts[1])!==1){if($value!=='')namyu_forget_remembered_login();return;}
+    try{$stmt=namyu_db()->prepare('SELECT u.id FROM remember_tokens t JOIN users u ON u.id=t.user_id WHERE t.selector=? AND t.expires_at>NOW() AND u.active=1');$stmt->execute([$parts[0]]);$userId=(int)$stmt->fetchColumn();$verify=namyu_db()->prepare('SELECT token_hash FROM remember_tokens WHERE selector=?');$verify->execute([$parts[0]]);$hash=(string)$verify->fetchColumn();if($userId<1||!hash_equals($hash,hash('sha256',$parts[1]))){namyu_forget_remembered_login();return;}session_regenerate_id(true);$_SESSION['user_id']=$userId;namyu_remember_login($userId);}catch(Throwable){namyu_forget_remembered_login();}
+}
+function namyu_login_user(array $user,bool $remember=false): void { session_regenerate_id(true);$_SESSION['user_id']=(int)$user['id'];if($remember)namyu_remember_login((int)$user['id']);else namyu_forget_remembered_login(); }
+function namyu_logout_user(): void { namyu_forget_remembered_login();$_SESSION=[];session_regenerate_id(true); }
 function namyu_is_admin(): bool { $user=namyu_current_user();return $user!==null&&in_array((string)($user['role']??'member'),['admin','owner'],true); }
 function namyu_current_character(): ?array
 {
@@ -472,7 +560,7 @@ function namyu_security_headers(string $nonce): void { header("Content-Security-
 function namyu_system_pages(): array
 {
     return [
-        'intro'=>['label'=>'인트로','path'=>'/','kind'=>'basic'], 'home'=>['label'=>'홈','path'=>'/home','kind'=>'basic'], 'guide'=>['label'=>'이용 안내','path'=>'/guide','kind'=>'basic'], 'common-header'=>['label'=>'공통 헤더 템플릿','path'=>'#common-header','kind'=>'global'],
+        'intro'=>['label'=>'인트로','path'=>'/','kind'=>'basic'], 'home'=>['label'=>'홈','path'=>'/home','kind'=>'basic'], 'guide'=>['label'=>'이용 안내','path'=>'/guide','kind'=>'basic'], 'common-header'=>['label'=>'공통 표시 요소','path'=>'#common-elements','kind'=>'global'],
         'board-list'=>['label'=>'게시판 목록 템플릿','path'=>'/board/{boardSlug}'], 'board-detail'=>['label'=>'게시글 상세 템플릿','path'=>'/board/{boardSlug}/{postId}'], 'board-write'=>['label'=>'글쓰기 템플릿','path'=>'/board/{boardSlug}/write'],
         'member-profile'=>['label'=>'회원 프로필 템플릿','path'=>'/member/{memberId}'], 'mypage'=>['label'=>'마이페이지 템플릿','path'=>'/mypage'],
         'character-list'=>['label'=>'캐릭터 목록 템플릿','path'=>'/characters'], 'character-detail'=>['label'=>'캐릭터 상세 템플릿','path'=>'/characters/{characterId}'], 'character-form'=>['label'=>'캐릭터 신청서 템플릿','path'=>'/characters/apply'],
@@ -515,15 +603,31 @@ function namyu_create_custom_page(string $label,string $slug): ?string
 function namyu_delete_custom_page(string $key): bool
 {
     if(!str_starts_with($key,'custom-'))return false;$db=namyu_db();$db->beginTransaction();
-    try{$stmt=$db->prepare('DELETE FROM pages WHERE page_key=?');$stmt->execute([$key]);$stmt=$db->prepare('DELETE FROM custom_pages WHERE page_key=?');$stmt->execute([$key]);$db->commit();return $stmt->rowCount()>0;}catch(Throwable){if($db->inTransaction())$db->rollBack();return false;}
+    try{$stmt=$db->prepare('DELETE FROM page_revisions WHERE page_key=?');$stmt->execute([$key]);$stmt=$db->prepare('DELETE FROM pages WHERE page_key=?');$stmt->execute([$key]);$stmt=$db->prepare('DELETE FROM custom_pages WHERE page_key=?');$stmt->execute([$key]);$db->commit();return $stmt->rowCount()>0;}catch(Throwable){if($db->inTransaction())$db->rollBack();return false;}
+}
+function namyu_rename_custom_page(string $key,string $label,string $slug): bool
+{
+    $label=mb_substr(trim($label),0,100);$slug=strtolower(trim($slug));if(!str_starts_with($key,'custom-')||$label===''||preg_match('/^[a-z0-9][a-z0-9-]{1,78}$/',$slug)!==1)return false;
+    try{$stmt=namyu_db()->prepare('UPDATE custom_pages SET label=?,slug=? WHERE page_key=?');return $stmt->execute([$label,$slug,$key]);}catch(Throwable){return false;}
+}
+function namyu_duplicate_custom_page(string $sourceKey,string $label,string $slug): ?string
+{
+    $label=mb_substr(trim($label),0,100);$slug=strtolower(trim($slug));if(!str_starts_with($sourceKey,'custom-')||$label===''||preg_match('/^[a-z0-9][a-z0-9-]{1,78}$/',$slug)!==1)return null;
+    $key='custom-'.$slug;$source=namyu_page_document($sourceKey);$source['pageKey']=$key;$json=json_encode($source,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);if($json===false)return null;$db=namyu_db();$db->beginTransaction();
+    try{$stmt=$db->prepare('INSERT INTO custom_pages (page_key,slug,label) VALUES (?,?,?)');$stmt->execute([$key,$slug,$label]);$stmt=$db->prepare('INSERT INTO pages (page_key,document_json) VALUES (?,?)');$stmt->execute([$key,$json]);$db->commit();namyu_audit('page.duplicate','page',$key,$sourceKey);return $key;}catch(Throwable){if($db->inTransaction())$db->rollBack();return null;}
 }
 function namyu_menu_templates(): array
 {
     $rows=namyu_db()->query('SELECT menu_id AS menuId,page_key AS pageKey,label,source_template_key AS sourceTemplateKey,status,applied_at AS appliedAt,updated_at AS updatedAt FROM menu_templates ORDER BY updated_at DESC')->fetchAll();$result=[];foreach($rows as $row)$result[(string)$row['menuId']]=$row;return $result;
 }
-function namyu_apply_menu_template(string $menuId,string $menuLabel,string $sourceKey): ?array
+function namyu_apply_menu_template(string $menuId,string $menuLabel,string $sourceKey,string $status='applied'): ?array
 {
-    $menuId=preg_replace('/[^a-zA-Z0-9_-]/','',$menuId);if($menuId===''||!isset(namyu_system_pages()[$sourceKey]))return null;$pageKey='menu-template-'.substr($menuId,0,55);$label=mb_substr($menuLabel.' 전용 템플릿',0,100);$source=namyu_page_document($sourceKey);$source['pageKey']=$pageKey;$db=namyu_db();$db->beginTransaction();try{$stmt=$db->prepare('INSERT INTO menu_templates (menu_id,page_key,label,source_template_key,status,applied_at) VALUES (?,?,?,? ,"applied",NOW()) ON DUPLICATE KEY UPDATE label=VALUES(label),source_template_key=VALUES(source_template_key),status="applied",applied_at=NOW()');$stmt->execute([$menuId,$pageKey,$label,$sourceKey]);$json=json_encode($source,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);$stmt=$db->prepare('INSERT INTO pages (page_key,document_json) VALUES (?,?) ON DUPLICATE KEY UPDATE document_json=VALUES(document_json)');$stmt->execute([$pageKey,$json]);$db->commit();return ['menuId'=>$menuId,'pageKey'=>$pageKey,'label'=>$label,'sourceTemplateKey'=>$sourceKey,'status'=>'applied'];}catch(Throwable){if($db->inTransaction())$db->rollBack();return null;}
+    $menuId=preg_replace('/[^a-zA-Z0-9_-]/','',$menuId);$status=in_array($status,['draft','applied'],true)?$status:'draft';if($menuId===''||!isset(namyu_system_pages()[$sourceKey]))return null;$pageKey='menu-template-'.substr($menuId,0,55);$label=mb_substr($menuLabel.' 전용 템플릿',0,100);$source=namyu_page_document($sourceKey);$source['pageKey']=$pageKey;$db=namyu_db();$db->beginTransaction();try{$stmt=$db->prepare('INSERT INTO menu_templates (menu_id,page_key,label,source_template_key,status,applied_at) VALUES (?,?,?,?,?,IF(?="applied",NOW(),NULL)) ON DUPLICATE KEY UPDATE label=VALUES(label),source_template_key=VALUES(source_template_key),status=VALUES(status),applied_at=IF(VALUES(status)="applied",NOW(),NULL)');$stmt->execute([$menuId,$pageKey,$label,$sourceKey,$status,$status]);$json=json_encode($source,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);$stmt=$db->prepare('INSERT INTO pages (page_key,document_json) VALUES (?,?) ON DUPLICATE KEY UPDATE document_json=VALUES(document_json)');$stmt->execute([$pageKey,$json]);$db->commit();return ['menuId'=>$menuId,'pageKey'=>$pageKey,'label'=>$label,'sourceTemplateKey'=>$sourceKey,'status'=>$status];}catch(Throwable){if($db->inTransaction())$db->rollBack();return null;}
+}
+function namyu_set_menu_template_status(string $menuId,string $status): bool
+{
+    $menuId=preg_replace('/[^a-zA-Z0-9_-]/','',$menuId);$status=in_array($status,['draft','applied'],true)?$status:'';if($menuId===''||$status==='')return false;
+    try{$stmt=namyu_db()->prepare('UPDATE menu_templates SET status=?,applied_at=IF(?="applied",NOW(),NULL) WHERE menu_id=?');return $stmt->execute([$status,$status,$menuId]);}catch(Throwable){return false;}
 }
 function namyu_prune_menu_templates(array $menuIds): int
 {
@@ -537,7 +641,7 @@ function namyu_prune_menu_templates(array $menuIds): int
 }
 function namyu_menu_template_for_path(string $path,array $site): ?string
 {
-    foreach(($site['header']['menu']??[]) as $item)if(($item['href']??'')===$path&&($item['templatePageKey']??'')!=='')return (string)$item['templatePageKey'];return null;
+    $templates=namyu_menu_templates();foreach(($site['header']['menu']??[]) as $item)if(($item['href']??'')===$path&&($item['templatePageKey']??'')!==''){$stored=$templates[(string)($item['id']??'')]??null;if(is_array($stored)&&($stored['status']??'')==='applied')return (string)$item['templatePageKey'];}return null;
 }
 
 function namyu_page_key(string $key): string
@@ -553,7 +657,7 @@ function namyu_default_page_document(string $key='home'): array
 
 function namyu_default_page_document_for(string $key,string $label): array
 {
-    if($key==='common-header')return ['version'=>1,'pageKey'=>$key,'mode'=>'free','canvas'=>['width'=>1920,'height'=>180,'background'=>'#f0e9f5','overflow'=>'visible','effect'=>'none','effectSpeed'=>5,'effectOpacity'=>55,'showHeader'=>false],'mobile'=>['enabled'=>false,'width'=>390,'height'=>96,'blocks'=>[]],'blocks'=>[
+    if($key==='common-header')return ['version'=>1,'pageKey'=>$key,'mode'=>'free','canvas'=>['width'=>1920,'height'=>1080,'background'=>'transparent','overflow'=>'visible','effect'=>'none','effectSpeed'=>5,'effectOpacity'=>55,'showHeader'=>false],'mobile'=>['enabled'=>false,'width'=>390,'height'=>844,'blocks'=>[]],'blocks'=>[
         ['id'=>'header-brand','type'=>'text','content'=>'NAMYU','x'=>56,'y'=>48,'width'=>320,'height'=>84,'zIndex'=>4,'style'=>['fontSize'=>30,'color'=>'#403747','background'=>'transparent','borderRadius'=>0]],
         ['id'=>'header-menu','type'=>'navigation','content'=>'공통 메뉴','x'=>610,'y'=>48,'width'=>800,'height'=>84,'zIndex'=>4,'style'=>['fontSize'=>18,'color'=>'#403747','background'=>'transparent','borderRadius'=>0]],
         ['id'=>'header-account','type'=>'button','content'=>'관리','link'=>'/admin','x'=>1680,'y'=>58,'width'=>150,'height'=>64,'zIndex'=>4,'style'=>['fontSize'=>16,'color'=>'#ffffff','background'=>'#816d8e','borderRadius'=>18]],
@@ -602,7 +706,9 @@ function namyu_default_page_document_for(string $key,string $label): array
 function namyu_page_document(string $key='home'): array
 {
     $key=namyu_page_key($key);$stmt=namyu_db()->prepare('SELECT document_json FROM pages WHERE page_key=?');$stmt->execute([$key]);$decoded=json_decode((string)($stmt->fetchColumn()?:''),true);$document=is_array($decoded)?$decoded:namyu_default_page_document($key);
-    $document['canvas']=is_array($document['canvas']??null)?$document['canvas']:[];$document['canvas']['width']=1920;$document['canvas']['height']=$key==='common-header'?max(100,min(320,(int)($document['canvas']['height']??180))):1080;
+    $document['canvas']=is_array($document['canvas']??null)?$document['canvas']:[];
+    $document['canvas']['width']=max(720,min(2560,(int)($document['canvas']['width']??1920)));
+    $document['canvas']['height']=max(480,min(6000,(int)($document['canvas']['height']??1080)));
     return $document;
 }
 
@@ -617,19 +723,29 @@ function namyu_validate_page_document(mixed $input, string $key='home'): ?array
         $hover=is_array($block['hover']??null)?$block['hover']:[]; $hoverName=in_array($hover['name']??'',['lift','scale','rotate','glow','color'],true)?$hover['name']:'none';
         $source=''; if(($block['type']??'')==='image'&&preg_match('#^/media\?file=[a-f0-9]{32}\.(?:png|jpe?g|webp|gif)$#',(string)($block['source']??''))===1)$source=(string)$block['source'];
         $defaultFont=($block['type']??'')==='text'?'display':'body'; $fontFamily=in_array($style['fontFamily']??'',['body','ui','display','nexon','score','kopub'],true)?$style['fontFamily']:$defaultFont;
-        $blocks[]=['id'=>preg_replace('/[^a-zA-Z0-9_-]/','',(string)($block['id']??''))?:bin2hex(random_bytes(6)),'type'=>$block['type'],'content'=>mb_substr((string)($block['content']??''),0,500),'link'=>namyu_safe_link($block['link']??''),'source'=>$source,'effect'=>['name'=>$effectName,'duration'=>max(100,min(30000,(int)($effect['duration']??700))),'delay'=>max(0,min(30000,(int)($effect['delay']??0))),'distance'=>max(0,min(500,(int)($effect['distance']??30))),'iteration'=>($effect['iteration']??'')==='infinite'?'infinite':'once'],'hover'=>['name'=>$hoverName,'duration'=>max(50,min(5000,(int)($hover['duration']??220))),'distance'=>max(0,min(100,(int)($hover['distance']??8))),'color'=>namyu_color($hover['color']??'','#ffffff'),'background'=>namyu_color($hover['background']??'','#816d8e')],'x'=>max(-2000,min(4000,(int)($block['x']??0))),'y'=>max(-2000,min(8000,(int)($block['y']??0))),'width'=>max(40,min(2000,(int)($block['width']??200))),'height'=>max(40,min(2000,(int)($block['height']??100))),'zIndex'=>max(-100,min(1000,(int)($block['zIndex']??1))),'style'=>['fontSize'=>max(10,min(160,(int)($style['fontSize']??18))),'fontFamily'=>$fontFamily,'color'=>namyu_color($style['color']??'','#403747'),'background'=>($style['background']??'')==='transparent'?'transparent':namyu_color($style['background']??'','#ffffff'),'borderRadius'=>max(0,min(200,(int)($style['borderRadius']??16))),'borderWidth'=>max(0,min(30,(int)($style['borderWidth']??0))),'borderColor'=>namyu_color($style['borderColor']??'','#ded3e4')]];
+        $blocks[]=['id'=>preg_replace('/[^a-zA-Z0-9_-]/','',(string)($block['id']??''))?:bin2hex(random_bytes(6)),'type'=>$block['type'],'content'=>mb_substr((string)($block['content']??''),0,500),'link'=>($block['type']??'')==='image'?'':namyu_safe_link($block['link']??''),'source'=>$source,'locked'=>($block['locked']??false)===true,'effect'=>['name'=>$effectName,'duration'=>max(100,min(30000,(int)($effect['duration']??700))),'delay'=>max(0,min(30000,(int)($effect['delay']??0))),'distance'=>max(0,min(500,(int)($effect['distance']??30))),'iteration'=>($effect['iteration']??'')==='infinite'?'infinite':'once'],'hover'=>['name'=>$hoverName,'duration'=>max(50,min(5000,(int)($hover['duration']??220))),'distance'=>max(0,min(100,(int)($hover['distance']??8))),'color'=>namyu_color($hover['color']??'','#ffffff'),'background'=>namyu_color($hover['background']??'','#816d8e')],'x'=>max(-2000,min(4000,(int)($block['x']??0))),'y'=>max(-2000,min(8000,(int)($block['y']??0))),'width'=>max(40,min(2000,(int)($block['width']??200))),'height'=>max(40,min(2000,(int)($block['height']??100))),'zIndex'=>max(-100,min(1000,(int)($block['zIndex']??1))),'style'=>['fontSize'=>max(10,min(160,(int)($style['fontSize']??18))),'fontFamily'=>$fontFamily,'color'=>namyu_color($style['color']??'','#403747'),'background'=>($style['background']??'')==='transparent'?'transparent':namyu_color($style['background']??'','#ffffff'),'borderRadius'=>max(0,min(200,(int)($style['borderRadius']??16))),'borderWidth'=>max(0,min(30,(int)($style['borderWidth']??0))),'borderColor'=>namyu_color($style['borderColor']??'','#ded3e4')]];
     }
     foreach($blocks as $index=>&$validatedBlock){$originalBlock=is_array($input['blocks'][$index]??null)?$input['blocks'][$index]:[];$validatedBlock['binding']=in_array($originalBlock['binding']??'',['member','character','growth-stage'],true)?$originalBlock['binding']:'';}unset($validatedBlock);
     $canvas=is_array($input['canvas']??null)?$input['canvas']:[];
     $canvasEffect=in_array($canvas['effect']??'',['rain','snow'],true)?$canvas['effect']:'none';
-    $mobileInput=is_array($input['mobile']??null)?$input['mobile']:[];$mobileLayouts=[];$validIds=array_column($blocks,'id');
+    $mobileInput=is_array($input['mobile']??null)?$input['mobile']:[];$mobileLayouts=[];$tabletInput=is_array($input['tablet']??null)?$input['tablet']:[];$tabletLayouts=[];$validIds=array_column($blocks,'id');
     foreach((is_array($mobileInput['blocks']??null)?$mobileInput['blocks']:[]) as $id=>$layout){if(!is_string($id)||!in_array($id,$validIds,true)||!is_array($layout))continue;$mobileLayouts[$id]=['x'=>max(-500,min(1000,(int)($layout['x']??0))),'y'=>max(-500,min(3000,(int)($layout['y']??0))),'width'=>max(20,min(1000,(int)($layout['width']??100))),'height'=>max(20,min(2000,(int)($layout['height']??80))),'hidden'=>($layout['hidden']??false)===true];}
-    return ['version'=>1,'pageKey'=>namyu_page_key($key),'mode'=>($input['mode']??'')==='free'?'free':'flow','canvas'=>['width'=>1920,'height'=>1080,'background'=>namyu_color($canvas['background']??'','#f0e9f5'),'overflow'=>($canvas['overflow']??'')==='hidden'?'hidden':'visible','effect'=>$canvasEffect,'effectSpeed'=>max(1,min(10,(float)($canvas['effectSpeed']??5))),'effectOpacity'=>max(0,min(100,(int)($canvas['effectOpacity']??55))),'showHeader'=>(($canvas['showHeader']??($key!=='intro'))===true)],'mobile'=>['enabled'=>($mobileInput['enabled']??false)===true,'width'=>390,'height'=>844,'blocks'=>$mobileLayouts],'blocks'=>$blocks];
+    foreach((is_array($tabletInput['blocks']??null)?$tabletInput['blocks']:[]) as $id=>$layout){if(!is_string($id)||!in_array($id,$validIds,true)||!is_array($layout))continue;$tabletLayouts[$id]=['x'=>max(-1000,min(2000,(int)($layout['x']??0))),'y'=>max(-500,min(5000,(int)($layout['y']??0))),'width'=>max(20,min(2000,(int)($layout['width']??100))),'height'=>max(20,min(3000,(int)($layout['height']??80))),'hidden'=>($layout['hidden']??false)===true];}
+    $seoInput=is_array($input['seo']??null)?$input['seo']:[];
+    return ['version'=>1,'pageKey'=>namyu_page_key($key),'mode'=>($input['mode']??'')==='free'?'free':'flow','canvas'=>['width'=>max(720,min(2560,(int)($canvas['width']??1920))),'height'=>max(480,min(6000,(int)($canvas['height']??1080))),'background'=>($canvas['background']??'')==='transparent'?'transparent':namyu_color($canvas['background']??'','#f0e9f5'),'overflow'=>($canvas['overflow']??'')==='hidden'?'hidden':'visible','effect'=>$canvasEffect,'effectSpeed'=>max(1,min(10,(float)($canvas['effectSpeed']??5))),'effectOpacity'=>max(0,min(100,(int)($canvas['effectOpacity']??55))),'showHeader'=>(($canvas['showHeader']??($key!=='intro'))===true)],'seo'=>['title'=>mb_substr(trim((string)($seoInput['title']??'')),0,80),'description'=>mb_substr(trim((string)($seoInput['description']??'')),0,160)],'tablet'=>['enabled'=>($tabletInput['enabled']??false)===true,'width'=>1024,'height'=>900,'blocks'=>$tabletLayouts],'mobile'=>['enabled'=>($mobileInput['enabled']??false)===true,'width'=>390,'height'=>844,'blocks'=>$mobileLayouts],'blocks'=>$blocks];
 }
 
 function namyu_save_page_document(string $key, array $document): bool
 {
-    $json=json_encode($document,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);if($json===false)return false;$stmt=namyu_db()->prepare('INSERT INTO pages (page_key,document_json) VALUES (?,?) ON DUPLICATE KEY UPDATE document_json=VALUES(document_json)');return $stmt->execute([namyu_page_key($key),$json]);
+    $key=namyu_page_key($key);$json=json_encode($document,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);if($json===false)return false;$db=namyu_db();$db->beginTransaction();try{$previous=$db->prepare('SELECT document_json FROM pages WHERE page_key=? FOR UPDATE');$previous->execute([$key]);$before=$previous->fetchColumn();if(is_string($before)&&$before!==''&&$before!==$json){$user=namyu_current_user();$revision=$db->prepare('INSERT INTO page_revisions (page_key,document_json,created_by) VALUES (?,?,?)');$revision->execute([$key,$before,$user['id']??null]);}$stmt=$db->prepare('INSERT INTO pages (page_key,document_json) VALUES (?,?) ON DUPLICATE KEY UPDATE document_json=VALUES(document_json)');$stmt->execute([$key,$json]);$db->commit();namyu_audit('page.save','page',$key,'canvas update');return true;}catch(Throwable){if($db->inTransaction())$db->rollBack();return false;}
+}
+function namyu_page_revisions(string $key,int $limit=30): array
+{
+    $key=namyu_page_key($key);$limit=max(1,min(100,$limit));$stmt=namyu_db()->prepare("SELECT r.id,r.page_key AS pageKey,r.document_json AS documentJson,r.created_at AS createdAt,u.display_name AS userName FROM page_revisions r LEFT JOIN users u ON u.id=r.created_by WHERE r.page_key=? ORDER BY r.id DESC LIMIT {$limit}");$stmt->execute([$key]);return $stmt->fetchAll()?:[];
+}
+function namyu_restore_page_revision(string $key,int $revisionId): bool
+{
+    $key=namyu_page_key($key);if($revisionId<1)return false;$stmt=namyu_db()->prepare('SELECT document_json FROM page_revisions WHERE id=? AND page_key=?');$stmt->execute([$revisionId,$key]);$document=json_decode((string)$stmt->fetchColumn(),true);$validated=namyu_validate_page_document($document,$key);if($validated===null)return false;if(!namyu_save_page_document($key,$validated))return false;namyu_audit('page.restore','page',$key,'revision #'.$revisionId);return true;
 }
 
 function namyu_notices(): array
