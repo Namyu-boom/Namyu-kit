@@ -30,7 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($action === 'save') {
             $label = mb_substr(trim((string) ($_POST['label'] ?? '')), 0, 80);
             $type = (string) ($_POST['type'] ?? 'text');
-            if ($label === '' || !in_array($type, ['text', 'textarea', 'number', 'image'], true)) {
+            if ($label === '' || !in_array($type, ['text', 'textarea', 'number', 'image', 'stat'], true)) {
                 $error = '항목 이름과 입력 형식을 확인해 주세요.';
             } else {
                 $key = $editing['key'] ?? 'field_' . bin2hex(random_bytes(8));
@@ -40,6 +40,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'type' => $type,
                     'required' => isset($_POST['required']),
                 ];
+                if ($type === 'stat') {
+                    $statMin = max(0, min(100000, (int) ($_POST['min'] ?? 0)));
+                    $statMax = max(1, min(100000, (int) ($_POST['max'] ?? 100)));
+                    if ($statMax <= $statMin) {
+                        $statMax = $statMin + 1;
+                    }
+                    $nextField['min'] = $statMin;
+                    $nextField['max'] = $statMax;
+                }
                 if ($editing && $editing['type'] !== $type) {
                     $error = '저장된 값 보호를 위해 기존 항목의 입력 형식은 바꿀 수 없습니다. 새 항목을 추가해 주세요.';
                 } else {
@@ -101,11 +110,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <label>
                         입력 형식
                         <select name="type">
-                            <?php foreach (['text' => '한 줄 글', 'textarea' => '여러 줄 글', 'number' => '숫자', 'image' => '이미지 첨부'] as $type => $label): ?>
+                            <?php foreach (['text' => '한 줄 글', 'textarea' => '여러 줄 글', 'number' => '숫자', 'stat' => '스탯 (막대)', 'image' => '이미지 첨부'] as $type => $label): ?>
                             <option value="<?= $type ?>" <?= ($editing['type'] ?? 'text') === $type ? 'selected' : '' ?>><?= $label ?></option>
                             <?php endforeach; ?>
                         </select>
                     </label>
+                    <div class="field-grid">
+                        <label>
+                            스탯 최소값 <small>(스탯 형식일 때)</small>
+                            <input type="number" name="min" min="0" max="100000" value="<?= (int) ($editing['min'] ?? 0) ?>" />
+                        </label>
+                        <label>
+                            스탯 최대값 <small>(막대 기준)</small>
+                            <input type="number" name="max" min="1" max="100000" value="<?= (int) ($editing['max'] ?? 100) ?>" />
+                        </label>
+                    </div>
                     <label>
                         <input type="checkbox" name="required" <?= $editing['required'] ?? false ? 'checked' : '' ?> />
                         필수 입력

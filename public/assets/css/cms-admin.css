@@ -110,3 +110,4 @@ body:has(.admin-global-nav){--color-background:#fff;--color-surface:#fff;--color
 .admin-layout .admin-card>span{color:#786d7e;font-size:.85rem}
 .admin-layout .admin-card>form{margin:0 0 0 auto}
 .admin-layout .admin-card>form button{min-height:32px}
+.admin-image-preview{max-width:120px;display:block;margin-bottom:6px;border-radius:6px}

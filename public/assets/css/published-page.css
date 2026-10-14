@@ -92,6 +92,12 @@ body{margin:0;color:#403747;background:#f0e9f5}
 .board-tag:hover{text-decoration:underline}
 .board-tag-active{margin:16px 0 0;padding:10px 14px;background:#f2ecf5;border:1px solid #ded3e4;color:#5f4d69}
 .board-tag-active a{color:#665170;margin-left:8px}
+.stat-row{display:flex;align-items:center;gap:10px}
+.stat-meter{flex:1;min-width:0;height:14px;border-radius:7px;background:#ede6f1}
+.stat-meter::-webkit-meter-bar{background:#ede6f1;border:0;border-radius:7px}
+.stat-meter::-webkit-meter-optimum-value{background:#816d8e;border-radius:7px}
+.stat-meter::-moz-meter-bar{background:#816d8e;border-radius:7px}
+.stat-value{color:#5f4d69;font-size:.85rem;font-weight:700;white-space:nowrap}
 .board-post-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:24px;padding-top:18px;border-top:1px solid #ded3e4}
 .board-post-actions a{padding:10px 14px;border:1px solid #d8cce0;color:#5f4d69;text-decoration:none}
 .board-post-actions form{display:flex;gap:8px;margin:0}

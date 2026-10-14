@@ -19,7 +19,7 @@ foreach (namyu_character_fields() as $field):
     />
     <?php else: ?>
     <input
-        type="<?= $field['type'] === 'number' ? 'number' : 'text' ?>"
+        type="<?= in_array($field['type'], ['number', 'stat'], true) ? 'number' : 'text' ?>"
         step="any"
         name="fields[<?= $escape($field['key']) ?>]"
         value="<?= $escape($fieldValue) ?>"

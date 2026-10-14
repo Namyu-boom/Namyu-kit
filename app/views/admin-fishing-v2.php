@@ -190,7 +190,7 @@ $showDetail = $spotId > 0 || $fishId > 0 || isset($_GET['new']) || $_SERVER['REQ
                             <label>
                                 물고기 이미지
                                 <?php if(($entry['imagePath']??'')!==''): ?>
-                                <img src="<?= $escape($entry['imagePath']) ?>" alt="" style="max-width:120px;display:block;margin-bottom:6px" />
+                                <img class="admin-image-preview" src="<?= $escape($entry['imagePath']) ?>" alt="" />
                                 <?php endif; ?>
                                 <input type="file" name="image" accept="image/png,image/jpeg,image/webp,image/gif" />
                             </label>
