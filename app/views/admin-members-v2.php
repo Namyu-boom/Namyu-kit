@@ -26,6 +26,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             namyu_redirect('/admin/members?edit=' . $id . '&saved=1');
         } elseif ($action === 'password' && namyu_change_password($id, '', (string) ($_POST['password'] ?? ''), true)) {
             namyu_redirect('/admin/members?edit=' . $id . '&saved=1');
+        } elseif ($action === 'wallet' && $id > 0) {
+            namyu_admin_adjust_wallet($id, (int) ($_POST['delta'] ?? 0));
+            namyu_audit('member.wallet', 'user', (string) $id, '재화 조정 ' . (int) ($_POST['delta'] ?? 0));
+            namyu_redirect('/admin/members?edit=' . $id . '&saved=1');
+        } elseif ($action === 'grant-item' && $id > 0 && namyu_admin_adjust_inventory($id, (int) ($_POST['item_id'] ?? 0), (int) ($_POST['delta'] ?? 0))) {
+            namyu_audit('member.item', 'user', (string) $id, '아이템 조정');
+            namyu_redirect('/admin/members?edit=' . $id . '&saved=1');
         } else {
             $error =
                 $action === 'password' ? '비밀번호는 8자 이상으로 입력해 주세요.' : '회원 정보를 저장하지 못했습니다.';
@@ -60,6 +67,8 @@ $memberCharacters =
                 static fn(array $character): bool => (int) ($character['ownerId'] ?? 0) === (int) $selected['id'],
             ),
         );
+$memberItems = $selected === null ? [] : namyu_items(true);
+$memberWallet = $selected === null ? 0 : namyu_wallet((int) $selected['id']);
 $showDetail = $createMode || $editId > 0 || $_SERVER['REQUEST_METHOD'] === 'POST';
 ?>
 <!doctype html>
@@ -68,8 +77,8 @@ $showDetail = $createMode || $editId > 0 || $_SERVER['REQUEST_METHOD'] === 'POST
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>회원 관리 · NAMYU KIT</title>
-        <link rel="stylesheet" href="/assets/css/base.css?v=20261014-11" />
-        <link rel="stylesheet" href="/assets/css/admin.css?v=20261014-11" />
+        <link rel="stylesheet" href="/assets/css/base.css?v=20261014-13" />
+        <link rel="stylesheet" href="/assets/css/admin.css?v=20261014-13" />
         <link rel="stylesheet" href="/assets/css/admin-boards.css" />
         <link rel="stylesheet" href="/assets/css/admin-board-pages.css" />
         <link rel="stylesheet" href="/assets/css/admin-records.css?v=20261013-2" />
@@ -267,6 +276,36 @@ $showDetail = $createMode || $editId > 0 || $_SERVER['REQUEST_METHOD'] === 'POST
                                 <input type="password" name="password" minlength="8" required placeholder="8자 이상" />
                             </label>
                             <button type="submit">비밀번호 변경</button>
+                        </form>
+                        <form method="post" class="settings-form admin-detail-form">
+                            <input type="hidden" name="csrf_token" value="<?= $escape(namyu_csrf_token()) ?>" />
+                            <input type="hidden" name="action" value="wallet" />
+                            <input type="hidden" name="user_id" value="<?= (int) $selected['id'] ?>" />
+                            <label>
+                                재화 조정 (현재 보유: <?= (int) $memberWallet ?>)
+                                <input type="number" name="delta" value="0" step="1" />
+                                <small>지급은 양수, 차감은 음수로 입력하세요.</small>
+                            </label>
+                            <button type="submit">재화 적용</button>
+                        </form>
+                        <form method="post" class="settings-form admin-detail-form">
+                            <input type="hidden" name="csrf_token" value="<?= $escape(namyu_csrf_token()) ?>" />
+                            <input type="hidden" name="action" value="grant-item" />
+                            <input type="hidden" name="user_id" value="<?= (int) $selected['id'] ?>" />
+                            <label>
+                                아이템 지급·차감
+                                <select name="item_id" required>
+                                    <?php foreach($memberItems as $item): ?>
+                                    <option value="<?= (int) $item['id'] ?>"><?= $escape($item['name']) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </label>
+                            <label>
+                                수량 변화
+                                <input type="number" name="delta" value="1" step="1" />
+                                <small>지급은 양수, 회수는 음수로 입력하세요.</small>
+                            </label>
+                            <button type="submit">아이템 적용</button>
                         </form>
                         <?php endif; ?>
                     </aside>

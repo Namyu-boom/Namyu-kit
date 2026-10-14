@@ -93,7 +93,7 @@ ob_start(static function (string $html) use ($path, $styleNonce, $site, $commonL
             ) ?? $html;
         $html = str_replace(
             '</head>',
-            '<link rel="stylesheet" href="/assets/css/published-page.css?v=20261014-11"></head>',
+            '<link rel="stylesheet" href="/assets/css/published-page.css?v=20261014-13"></head>',
             $html,
         );
     }
@@ -265,7 +265,7 @@ ob_start(static function (string $html) use ($path, $styleNonce, $site, $commonL
     );
     if (!str_starts_with($path, '/admin')) {
         $links .=
-            '<link rel="stylesheet" href="/assets/css/mobile-common-menu.css?v=20261013-1"><script src="/assets/js/mobile-common-menu.js?v=20261013-1" defer></script><script src="/assets/js/common-layer-fit.js?v=20261014-9" defer></script>';
+            '<link rel="stylesheet" href="/assets/css/mobile-common-menu.css?v=20261013-1"><script src="/assets/js/mobile-common-menu.js?v=20261013-1" defer></script><script src="/assets/js/common-layer-fit.js?v=20261014-13" defer></script>';
     }
     if (!str_starts_with($path, '/admin') && isset($GLOBALS['document']) && is_array($GLOBALS['document'])) {
         $seo = is_array($GLOBALS['document']['seo'] ?? null) ? $GLOBALS['document']['seo'] : [];
@@ -297,10 +297,10 @@ ob_start(static function (string $html) use ($path, $styleNonce, $site, $commonL
         $links .= '<link rel="stylesheet" href="/assets/css/admin-unified.css?v=20261013-1">';
     }
     if (!str_starts_with($path, '/admin') && $path !== '/install') {
-        $links .= '<link rel="stylesheet" href="/assets/css/community.css?v=20261014-11">';
+        $links .= '<link rel="stylesheet" href="/assets/css/community.css?v=20261014-13">';
     }
     if (str_starts_with($path, '/admin')) {
-        $links .= '<link rel="stylesheet" href="/assets/css/cms-admin.css?v=20261014-11">';
+        $links .= '<link rel="stylesheet" href="/assets/css/cms-admin.css?v=20261014-13">';
     }
     $html = str_replace('<style>', '<style nonce="' . namyu_escape($styleNonce) . '">', $html);
     return $links === '' ? $html : str_replace('</head>', $links . '</head>', $html);

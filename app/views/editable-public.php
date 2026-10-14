@@ -166,8 +166,8 @@ $headerHeight = max(480, (int) ($headerDocument['canvas']['height'] ?? 1080));
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title><?= $escape($pageMeta['label']) ?> · <?= $escape($site['name'] ?? 'NAMYU') ?></title>
-        <link rel="stylesheet" href="/assets/css/base.css?v=20261014-11" />
-        <link rel="stylesheet" href="/assets/css/published-page.css?v=20261014-11" />
+        <link rel="stylesheet" href="/assets/css/base.css?v=20261014-13" />
+        <link rel="stylesheet" href="/assets/css/published-page.css?v=20261014-13" />
         <script src="/assets/js/space-effects.js?v=20261014-10" defer></script>
         <style nonce="<?= $escape($styleNonce) ?>">
             

@@ -34,8 +34,8 @@ $furniture = $isOwner ? namyu_available_furniture((int) $user['id']) : [];
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title><?= $escape($room['name']) ?></title>
-        <link rel="stylesheet" href="/assets/css/base.css?v=20261014-11" />
-        <link rel="stylesheet" href="/assets/css/published-page.css?v=20261014-11" />
+        <link rel="stylesheet" href="/assets/css/base.css?v=20261014-13" />
+        <link rel="stylesheet" href="/assets/css/published-page.css?v=20261014-13" />
         <link rel="stylesheet" href="/assets/css/myroom.css" />
         <script src="/assets/js/myroom.js" defer></script>
     </head>

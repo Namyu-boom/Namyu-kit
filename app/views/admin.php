@@ -23,6 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $next['name'] = mb_substr(trim((string) ($_POST['name'] ?? '')), 0, 40);
         $next['description'] = mb_substr(trim((string) ($_POST['description'] ?? '')), 0, 120);
         $next['notice'] = mb_substr(trim((string) ($_POST['notice'] ?? '')), 0, 300);
+        $next['currencyName'] = mb_substr(trim((string) ($_POST['currencyName'] ?? '')), 0, 20);
         foreach (['background', 'surface', 'text', 'muted', 'primary', 'primaryText', 'border'] as $key) {
             $next['theme'][$key] = namyu_color($_POST[$key] ?? '', (string) ($site['theme'][$key] ?? '#000000'));
         }
@@ -73,8 +74,8 @@ if (namyu_is_admin()) {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>관리자 · <?= $escape($site['name'] ?? 'NAMYU') ?></title>
-        <link rel="stylesheet" href="/assets/css/base.css?v=20261014-11" />
-        <link rel="stylesheet" href="/assets/css/admin.css?v=20261014-11" />
+        <link rel="stylesheet" href="/assets/css/base.css?v=20261014-13" />
+        <link rel="stylesheet" href="/assets/css/admin.css?v=20261014-13" />
     </head>
     <body class="admin-page">
         <?php if(!namyu_is_admin()): ?>
@@ -182,6 +183,10 @@ if (namyu_is_admin()) {
                                 소개 문구
                                 <input name="description" maxlength="120" required value="<?= $escape($site['description'] ?? '') ?>" />
                             </label>
+                            <label>
+                                재화 이름
+                                <input name="currencyName" maxlength="20" placeholder="예: 코인, 포인트, 골드" value="<?= $escape($site['currencyName'] ?? '') ?>" />
+                            </label>
                             <label class="full">
                                 안내 문구
                                 <textarea name="notice" maxlength="300" rows="3"><?= $escape($site['notice'] ?? '') ?></textarea>
@@ -205,33 +210,6 @@ if (namyu_is_admin()) {
                         <button type="submit">변경사항 저장</button>
                     </div>
                 </form>
-                <section class="settings-form">
-                    <section>
-                        <h2>최근 작업 로그</h2>
-                        <?php if($quickLogs===[]): ?>
-                        <p class="empty">아직 기록된 작업이 없습니다.</p>
-                        <?php else: ?>
-                        <table>
-                            <thead>
-                                <tr>
-                                    <th>작업</th>
-                                    <th>대상</th>
-                                    <th>시간</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <?php foreach($quickLogs as $log): ?>
-                                <tr>
-                                    <td><?= $escape($log['action'] ?? '') ?></td>
-                                    <td><?= $escape(($log['targetType'] ?? '') . (($log['targetId'] ?? '') !== '' ? ' #' . $log['targetId'] : '')) ?></td>
-                                    <td><?= $escape((string) ($log['createdAt'] ?? '')) ?></td>
-                                </tr>
-                                <?php endforeach; ?>
-                            </tbody>
-                        </table>
-                        <?php endif; ?>
-                    </section>
-                </section>
             </main>
         </div>
         <?php endif; ?>

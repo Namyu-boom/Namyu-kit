@@ -13,8 +13,8 @@ if ($noticeId > 0 && $notice === null) {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>공지사항 · <?= $escape($site['name'] ?? 'NAMYU') ?></title>
-        <link rel="stylesheet" href="/assets/css/base.css?v=20261014-11" />
-        <link rel="stylesheet" href="/assets/css/published-page.css?v=20261014-11" />
+        <link rel="stylesheet" href="/assets/css/base.css?v=20261014-13" />
+        <link rel="stylesheet" href="/assets/css/published-page.css?v=20261014-13" />
     </head>
     <body>
         <a class="skip-link" href="#notice-content">본문으로 건너뛰기</a>

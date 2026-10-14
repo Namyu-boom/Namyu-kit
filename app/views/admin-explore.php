@@ -16,6 +16,9 @@ foreach ($regions as $r) {
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!namyu_verify_csrf()) {
         $error = '요청이 만료되었습니다.';
+    } elseif (($_POST['action'] ?? 'save') === 'delete') {
+        namyu_delete_explore_region(max(0, (int) ($_POST['region_id'] ?? 0)));
+        namyu_redirect('/admin/explore?saved=1');
     } else {
         if (($_FILES['image']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
             $image = namyu_store_uploaded_image($_FILES['image'] ?? null);
@@ -55,8 +58,8 @@ if ($error !== '' && $showForm) {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>탐색 관리 · NAMYU KIT</title>
-        <link rel="stylesheet" href="/assets/css/base.css?v=20261014-11" />
-        <link rel="stylesheet" href="/assets/css/admin.css?v=20261014-11" />
+        <link rel="stylesheet" href="/assets/css/base.css?v=20261014-13" />
+        <link rel="stylesheet" href="/assets/css/admin.css?v=20261014-13" />
         <link rel="stylesheet" href="/assets/css/admin-boards.css" />
         <link rel="stylesheet" href="/assets/css/admin-board-pages.css" />
     </head>
@@ -119,6 +122,10 @@ if ($error !== '' && $showForm) {
                                 보상 수량
                                 <input type="number" name="rewardQuantity" min="0" max="999" value="<?= (int) ($editing['rewardQuantity'] ?? 0) ?>" />
                             </label>
+                            <label>
+                                보상 재화
+                                <input type="number" name="rewardCurrency" min="0" max="1000000" value="<?= (int) ($editing['rewardCurrency'] ?? 0) ?>" />
+                            </label>
                             <label class="full">
                                 조건
                                 <input name="requirement" maxlength="255" value="<?= $escape($editing['requirement'] ?? '') ?>" />
@@ -151,9 +158,17 @@ if ($error !== '' && $showForm) {
                         <article>
                             <div>
                                 <strong><?= $escape($region['name']) ?></strong>
-                                <span><?= $escape($region['status']) ?> · 보상 <?= $escape($region['rewardName'] ?? '없음') ?> <?= (int) $region['rewardQuantity'] ?></span>
+                                <span><?= $escape($region['status']) ?> · 보상 <?= $escape($region['rewardName'] ?? '없음') ?> <?= (int) $region['rewardQuantity'] ?> · 재화 <?= (int) ($region['rewardCurrency'] ?? 0) ?></span>
                             </div>
-                            <div><a href="/admin/explore?edit=<?= (int) $region['id'] ?>">수정</a></div>
+                            <div class="row-actions">
+                                <a href="/admin/explore?edit=<?= (int) $region['id'] ?>">수정</a>
+                                <form method="post" onsubmit="return confirm('이 지역을 삭제할까요?');">
+                                    <input type="hidden" name="csrf_token" value="<?= $escape(namyu_csrf_token()) ?>" />
+                                    <input type="hidden" name="action" value="delete" />
+                                    <input type="hidden" name="region_id" value="<?= (int) $region['id'] ?>" />
+                                    <button type="submit">삭제</button>
+                                </form>
+                            </div>
                         </article>
                         <?php endforeach; ?>
                     </div>

@@ -10,8 +10,20 @@ $fishId = max(0, (int) ($_GET['fish'] ?? 0));
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!namyu_verify_csrf()) {
         $error = '요청이 만료되었습니다. 다시 시도해 주세요.';
+    } elseif (($_POST['action'] ?? '') === 'delete-fish') {
+        namyu_delete_fish(max(0, (int) ($_POST['fish_id'] ?? 0)));
+        namyu_redirect('/admin/fishing?saved=1');
+    } elseif (($_POST['action'] ?? '') === 'delete-spot') {
+        namyu_delete_fishing_spot(max(0, (int) ($_POST['spot_id'] ?? 0)));
+        namyu_redirect('/admin/fishing?saved=1');
     } else {
         $fishAction = ($_POST['action'] ?? '') === 'fish';
+        if ($fishAction && ($_FILES['image']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+            $uploadedFishImage = namyu_store_uploaded_image($_FILES['image'] ?? null);
+            if ($uploadedFishImage !== null) {
+                $_POST['imagePath'] = $uploadedFishImage;
+            }
+        }
         $saved = $fishAction
             ? namyu_save_fish($_POST, max(0, (int) ($_POST['fish_id'] ?? 0)) ?: null)
             : namyu_save_fishing_spot($_POST, max(0, (int) ($_POST['spot_id'] ?? 0)) ?: null);
@@ -45,8 +57,8 @@ $showDetail = $spotId > 0 || $fishId > 0 || isset($_GET['new']) || $_SERVER['REQ
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>낚시 관리 · NAMYU KIT</title>
-        <link rel="stylesheet" href="/assets/css/base.css?v=20261014-11" />
-        <link rel="stylesheet" href="/assets/css/admin.css?v=20261014-11" />
+        <link rel="stylesheet" href="/assets/css/base.css?v=20261014-13" />
+        <link rel="stylesheet" href="/assets/css/admin.css?v=20261014-13" />
         <link rel="stylesheet" href="/assets/css/admin-boards.css" />
         <link rel="stylesheet" href="/assets/css/admin-board-pages.css" />
         <link rel="stylesheet" href="/assets/css/admin-records.css" />
@@ -124,7 +136,7 @@ $showDetail = $spotId > 0 || $fishId > 0 || isset($_GET['new']) || $_SERVER['REQ
                             <a href="/admin/fishing">×</a>
                             <?php endif; ?>
                         </div>
-                        <form method="post" class="settings-form admin-detail-form">
+                        <form method="post" class="settings-form admin-detail-form" enctype="multipart/form-data">
                             <input type="hidden" name="csrf_token" value="<?= $escape(namyu_csrf_token()) ?>" />
                             <?php if($isFish): ?>
                             <input type="hidden" name="action" value="fish" />
@@ -171,15 +183,35 @@ $showDetail = $spotId > 0 || $fishId > 0 || isset($_GET['new']) || $_SERVER['REQ
                                 </select>
                             </label>
                             <label>
+                                보상 재화
+                                <input type="number" name="rewardCurrency" min="0" max="1000000" value="<?= (int) ($entry['rewardCurrency'] ?? 0) ?>" />
+                            </label>
+                            <input type="hidden" name="imagePath" value="<?= $escape($entry['imagePath'] ?? '') ?>" />
+                            <label>
+                                물고기 이미지
+                                <?php if(($entry['imagePath']??'')!==''): ?>
+                                <img src="<?= $escape($entry['imagePath']) ?>" alt="" style="max-width:120px;display:block;margin-bottom:6px" />
+                                <?php endif; ?>
+                                <input type="file" name="image" accept="image/png,image/jpeg,image/webp,image/gif" />
+                            </label>
+                            <label>
                                 설명
                                 <textarea name="description" rows="6"><?= $escape($entry['description'] ?? '') ?></textarea>
                             </label>
                             <button type="submit">물고기 저장</button>
+                            <?php if($entry!==null): ?>
+                            <button type="submit" formnovalidate name="action" value="delete-fish" class="danger" onclick="return confirm('이 물고기를 삭제할까요?');">물고기 삭제</button>
+                            <?php endif; ?>
                             <?php else: ?>
                             <input type="hidden" name="spot_id" value="<?= (int) ($spot['id'] ?? 0) ?>" />
                             <label>
                                 이름
                                 <input name="name" maxlength="120" required value="<?= $escape($spot['name'] ?? '') ?>" />
+                            </label>
+                            <label>
+                                낚시 성공 확률 (%)
+                                <input type="number" name="successRate" min="0" max="100" value="<?= (int) ($spot['successRate'] ?? 70) ?>" />
+                                <small>성공 시 가중치로 물고기가 결정되고, 실패하면 놓칩니다.</small>
                             </label>
                             <label>
                                 상태
@@ -194,6 +226,9 @@ $showDetail = $spotId > 0 || $fishId > 0 || isset($_GET['new']) || $_SERVER['REQ
                                 <textarea name="description" rows="8"><?= $escape($spot['description'] ?? '') ?></textarea>
                             </label>
                             <button type="submit">낚시터 저장</button>
+                            <?php if($spot!==null): ?>
+                            <button type="submit" formnovalidate name="action" value="delete-spot" class="danger" onclick="return confirm('이 낚시터와 소속 물고기가 모두 삭제됩니다. 계속할까요?');">낚시터 삭제</button>
+                            <?php endif; ?>
                             <?php endif; ?>
                         </form>
                     </aside>

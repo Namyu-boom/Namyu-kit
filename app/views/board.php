@@ -122,14 +122,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $canRead) {
 }
 $query = mb_substr(trim((string) ($_GET['q'] ?? '')), 0, 80);
 $category = mb_substr(trim((string) ($_GET['category'] ?? '')), 0, 60);
+$tag = mb_substr(trim((string) ($_GET['tag'] ?? '')), 0, 60);
 $page = max(1, (int) ($_GET['page'] ?? 1));
 $perPage = (int) $board['postsPerPage'];
-$total = $canRead ? namyu_public_board_post_count((int) $board['id'], $query, $category) : 0;
+$total = $canRead ? namyu_public_board_post_count((int) $board['id'], $query, $category, $tag) : 0;
 $totalPages = max(1, (int) ceil($total / max(1, $perPage)));
 $page = min($page, $totalPages);
 $posts =
     $canRead && $postId === 0 && $mode !== 'write' && $editing === null
-        ? namyu_public_board_posts((int) $board['id'], $perPage, ($page - 1) * $perPage, $query, $category)
+        ? namyu_public_board_posts((int) $board['id'], $perPage, ($page - 1) * $perPage, $query, $category, $tag)
         : [];
 $categories = $canRead ? namyu_board_categories((int) $board['id']) : [];
 ?>
@@ -139,8 +140,8 @@ $categories = $canRead ? namyu_board_categories((int) $board['id']) : [];
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title><?= $escape($board['name']) ?> · <?= $escape($site['name'] ?? 'NAMYU') ?></title>
-        <link rel="stylesheet" href="/assets/css/base.css?v=20261014-11" />
-        <link rel="stylesheet" href="/assets/css/published-page.css?v=20261014-11" />
+        <link rel="stylesheet" href="/assets/css/base.css?v=20261014-13" />
+        <link rel="stylesheet" href="/assets/css/published-page.css?v=20261014-13" />
         <style nonce="<?= $escape($styleNonce) ?>">
             .public-gallery-list img{aspect-ratio:<?= (int) $board['thumbnailWidth'] ?>/<?= (int) $board['thumbnailHeight'] ?>;object-fit:<?= $escape($board['thumbnailFit']) ?>}
         </style>
@@ -223,7 +224,12 @@ $categories = $canRead ? namyu_board_categories((int) $board['id']) : [];
                     <time><?= $escape($post['authorName'] ?? '작성자 없음') ?> · <?= $escape(substr((string) $post['createdAt'], 0, 10)) ?> · 조회 <?= (int) $post['viewCount'] + 1 ?></time>
                 </header>
                 <?php if(($post['category']??'')!==''||($post['tags']??'')!==''): ?>
-                <p class="board-meta-line"><?= $escape($post['category'] ?? '') ?> <?= $escape($post['tags'] ?? '') ?></p>
+                <p class="board-meta-line">
+                    <?= $escape($post['category'] ?? '') ?>
+                    <?php foreach(array_filter(array_map('trim', explode(',', (string) ($post['tags'] ?? '')))) as $tagName): ?>
+                    <a class="board-tag" href="/board/<?= $escape($board['slug']) ?>?tag=<?= $escape(rawurlencode($tagName)) ?>">#<?= $escape($tagName) ?></a>
+                    <?php endforeach; ?>
+                </p>
                 <?php endif; ?>
                 <?php if(($post['thumbnailPath']??'')!==''): ?>
                 <img class="board-detail-image" src="<?= $escape($post['thumbnailPath']) ?>" alt="" />
@@ -277,6 +283,7 @@ $categories = $canRead ? namyu_board_categories((int) $board['id']) : [];
                                 <button type="submit">삭제</button>
                             </form>
                             <?php endif; ?>
+                            <?php if($user!==null&&namyu_permission_allowed((string)($board['commentPermission']??'member'),$user)): ?>
                             <details>
                                 <summary>답글</summary>
                                 <form method="post" enctype="multipart/form-data">
@@ -287,6 +294,7 @@ $categories = $canRead ? namyu_board_categories((int) $board['id']) : [];
                                     <button type="submit">답글 등록</button>
                                 </form>
                             </details>
+                            <?php endif; ?>
                             <form method="post" enctype="multipart/form-data">
                                 <input type="hidden" name="csrf_token" value="<?= $escape(namyu_csrf_token()) ?>" />
                                 <input type="hidden" name="action" value="report" />
@@ -332,6 +340,9 @@ $categories = $canRead ? namyu_board_categories((int) $board['id']) : [];
                 </select>
                 <button type="submit">검색</button>
             </form>
+            <?php if($tag!==''): ?>
+            <p class="board-tag-active">태그 <strong>#<?= $escape($tag) ?></strong> 필터 중 · <a href="/board/<?= $escape($board['slug']) ?>">전체 보기</a></p>
+            <?php endif; ?>
             <?php if($posts===[]): ?>
             <p class="notice-empty">등록된 게시글이 없습니다.</p>
             <?php elseif($board['displayType']==='gallery'): ?>
@@ -376,7 +387,7 @@ $categories = $canRead ? namyu_board_categories((int) $board['id']) : [];
                 <?php for($i=1;$i<=$totalPages;$i++): ?>
                 <a href="/board/<?= $escape($board['slug']) ?>?<?= $escape(
     http_build_query(
-        array_filter(['q' => $query, 'category' => $category, 'page' => $i], static fn($v) => $v !== '' && $v !== 1),
+        array_filter(['q' => $query, 'category' => $category, 'tag' => $tag, 'page' => $i], static fn($v) => $v !== '' && $v !== 1),
     ),
 ) ?>" <?= $i === $page ? ' aria-current="page"' : '' ?>><?= $i ?></a>
                 <?php endfor; ?>

@@ -49,12 +49,12 @@ $templateFunctions = namyu_template_functions($pageKey);
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>페이지 편집 · NAMYU KIT</title>
-        <link rel="stylesheet" href="/assets/css/base.css?v=20261014-11" />
-        <link rel="stylesheet" href="/assets/css/published-page.css?v=20261014-11" />
-        <link rel="stylesheet" href="/assets/css/page-editor.css?v=20261014-11" />
-        <link rel="stylesheet" href="/assets/css/page-editor-extra.css?v=20261014-11" />
+        <link rel="stylesheet" href="/assets/css/base.css?v=20261014-13" />
+        <link rel="stylesheet" href="/assets/css/published-page.css?v=20261014-13" />
+        <link rel="stylesheet" href="/assets/css/page-editor.css?v=20261014-13" />
+        <link rel="stylesheet" href="/assets/css/page-editor-extra.css?v=20261014-13" />
         <link rel="stylesheet" href="/assets/css/page-editor-navigation.css?v=20261014-2" />
-        <script src="/assets/js/space-effects.js?v=20261014-11" defer></script>
+        <script src="/assets/js/space-effects.js?v=20261014-13" defer></script>
     </head>
     <body class="editor-page">
         <div
@@ -268,6 +268,6 @@ $templateFunctions = namyu_template_functions($pageKey);
                 </section>
             </aside>
         </div>
-        <script src="/assets/js/page-editor.js?v=20261014-11" defer></script>
+        <script src="/assets/js/page-editor.js?v=20261014-13" defer></script>
     </body>
 </html>

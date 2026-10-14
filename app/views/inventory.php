@@ -7,6 +7,7 @@ if ($user === null) {
 }
 $items = namyu_inventory((int) $user['id']);
 $balance = namyu_wallet((int) $user['id']);
+$currencyName = namyu_currency_name();
 $categories = namyu_item_categories();
 $categoryFilter = max(0, (int) ($_GET['category'] ?? 0));
 if ($categoryFilter) {
@@ -21,8 +22,8 @@ if ($categoryFilter) {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>인벤토리 · <?= $escape($site['name'] ?? 'NAMYU') ?></title>
-        <link rel="stylesheet" href="/assets/css/base.css?v=20261014-11" />
-        <link rel="stylesheet" href="/assets/css/published-page.css?v=20261014-11" />
+        <link rel="stylesheet" href="/assets/css/base.css?v=20261014-13" />
+        <link rel="stylesheet" href="/assets/css/published-page.css?v=20261014-13" />
     </head>
     <body>
         <header class="published-header">
@@ -42,7 +43,7 @@ if ($categoryFilter) {
             <header class="notice-heading">
                 <p>인벤토리</p>
                 <h1>인벤토리</h1>
-                <span>보유 재화 <?= (int) $balance ?></span>
+                <span>보유 <?= $escape($currencyName) ?> <?= (int) $balance ?></span>
             </header>
             <form method="get" class="board-search-form">
                 <select name="category" aria-label="&#52852;&#53580;&#44256;&#47532;">

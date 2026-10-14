@@ -1,4 +1,4 @@
-.admin-page{background:#f5f2f7;color:#403747}
+.admin-page{background:#e8dfed;color:#403747}
 .admin-login{display:grid;min-height:100vh;place-items:center;padding:24px}
 .admin-brand{font-weight:950;letter-spacing:.08em;text-decoration:none}
 .admin-login>.admin-brand{position:absolute;top:28px;left:32px}
@@ -7,6 +7,8 @@
 .admin-login p{margin-top:0;color:#786d7e}
 .admin-login label,.settings-form label{display:grid;gap:7px;font-size:.78rem;font-weight:800}
 .admin-login input,.settings-form input,.settings-form textarea{width:100%;padding:12px;border:1px solid #d9cedf;border-radius:10px;background:white;color:#403747}
+.admin-login label:has(input[type=checkbox]){display:flex;flex-direction:row;align-items:center;gap:9px;font-size:.82rem;font-weight:600;color:#5f4d69;cursor:pointer}
+.admin-login input[type=checkbox]{width:18px;height:18px;flex:0 0 18px;padding:0;margin:0;border-radius:5px;accent-color:#816d8e;cursor:pointer}
 .admin-login button,.save-bar button{width:100%;margin-top:16px;padding:13px;border:0;border-radius:10px;background:#816d8e;color:white;font-weight:850}
 .admin-login small{display:block;margin-top:14px;color:#786d7e}
 .admin-alert{margin:14px 0;padding:12px 14px;border-radius:10px;font-size:.82rem}

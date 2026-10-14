@@ -24,8 +24,8 @@ $boards = namyu_boards();
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>게시판 관리 · <?= $escape($site['name'] ?? 'NAMYU') ?></title>
-        <link rel="stylesheet" href="/assets/css/base.css?v=20261014-11" />
-        <link rel="stylesheet" href="/assets/css/admin.css?v=20261014-11" />
+        <link rel="stylesheet" href="/assets/css/base.css?v=20261014-13" />
+        <link rel="stylesheet" href="/assets/css/admin.css?v=20261014-13" />
         <link rel="stylesheet" href="/assets/css/admin-boards.css?v=20261012-2" />
         <link rel="stylesheet" href="/assets/css/admin-board-pages.css?v=20261012-1" />
     </head>

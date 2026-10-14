@@ -5,7 +5,7 @@
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>페이지를 찾을 수 없습니다</title>
-        <link rel="stylesheet" href="/assets/css/base.css?v=20261014-11" />
+        <link rel="stylesheet" href="/assets/css/base.css?v=20261014-13" />
         <link rel="stylesheet" href="/assets/css/content.css" />
     </head>
     <body>

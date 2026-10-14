@@ -7,7 +7,7 @@
 .admin-filter-bar a{border:1px solid #d9cde0;background:#fff;color:#665170}
 .admin-record-cards{display:grid;border-top:1px solid #eee7f1}
 .admin-record-card{display:grid;grid-template-columns:36px minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:13px 4px;border-bottom:1px solid #eee7f1;color:#403747;text-decoration:none}
-.admin-record-card:hover,.admin-record-card.active{margin:0-10px;padding-right:14px;padding-left:14px;background:#f7f3f9}
+.admin-record-card:hover,.admin-record-card.active{margin:0 -10px;padding-right:14px;padding-left:14px;background:#f7f3f9}
 .admin-record-card strong,.admin-record-card small{display:block}
 .admin-record-card strong{font-size:.82rem}
 .admin-record-card small{overflow:hidden;color:#897c8e;font-size:.66rem;text-overflow:ellipsis;white-space:nowrap}

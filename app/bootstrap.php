@@ -120,7 +120,6 @@ function namyu_admin_global_nav_html(string $currentPath, bool $side = false): s
         '디자인' => [
             ['/admin', '사이트 디자인'],
             ['/admin/pages', '페이지 편집'],
-            ['/admin/pages/?page=common-header', '공통 요소 편집'],
             ['/admin/common-elements', '공통 요소 표시'],
             ['/admin/character-fields', '캐릭터 항목 설정'],
             ['/admin/menus', '사이트 메뉴'],
@@ -156,10 +155,7 @@ function namyu_admin_global_nav_html(string $currentPath, bool $side = false): s
                 $currentPath === $targetPath ||
                 ($targetPath !== '/admin' && str_starts_with($currentPath, $targetPath . '/'));
             if ($targetPath === '/admin/pages') {
-                $active =
-                    $currentPath === $targetPath &&
-                    str_contains($href, 'page=common-header') ===
-                        ((string) ($_GET['page'] ?? 'home') === 'common-header');
+                $active = $currentPath === $targetPath;
             }
             if ($active) {
                 $groupActive = true;
@@ -399,6 +395,7 @@ function namyu_migrate(): void
         'CREATE TABLE IF NOT EXISTS fishing_spots (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, slug VARCHAR(80) NOT NULL UNIQUE, name VARCHAR(120) NOT NULL, description TEXT NOT NULL, status ENUM("draft","published","hidden") NOT NULL DEFAULT "published", created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
         'CREATE TABLE IF NOT EXISTS fish_entries (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, spot_id BIGINT UNSIGNED NOT NULL, item_id BIGINT UNSIGNED NULL, name VARCHAR(120) NOT NULL, probability SMALLINT UNSIGNED NOT NULL DEFAULT 100, description TEXT NOT NULL, status ENUM("draft","published","hidden") NOT NULL DEFAULT "published", CONSTRAINT fk_fish_spot FOREIGN KEY (spot_id) REFERENCES fishing_spots(id) ON DELETE CASCADE, CONSTRAINT fk_fish_item FOREIGN KEY (item_id) REFERENCES economy_items(id) ON DELETE SET NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
         'CREATE TABLE IF NOT EXISTS fishing_logs (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, user_id BIGINT UNSIGNED NOT NULL, spot_id BIGINT UNSIGNED NOT NULL, fish_id BIGINT UNSIGNED NULL, item_id BIGINT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT fk_fishing_log_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE, CONSTRAINT fk_fishing_log_spot FOREIGN KEY (spot_id) REFERENCES fishing_spots(id) ON DELETE CASCADE, CONSTRAINT fk_fishing_log_fish FOREIGN KEY (fish_id) REFERENCES fish_entries(id) ON DELETE SET NULL, CONSTRAINT fk_fishing_log_item FOREIGN KEY (item_id) REFERENCES economy_items(id) ON DELETE SET NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+        'CREATE TABLE IF NOT EXISTS spot_messages (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, spot_id BIGINT UNSIGNED NOT NULL, user_id BIGINT UNSIGNED NULL, body VARCHAR(500) NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX spot_message_list (spot_id,id), CONSTRAINT fk_spot_message_spot FOREIGN KEY (spot_id) REFERENCES fishing_spots(id) ON DELETE CASCADE, CONSTRAINT fk_spot_message_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
         'CREATE TABLE IF NOT EXISTS chat_rooms (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, title VARCHAR(160) NOT NULL, room_type ENUM("direct","group") NOT NULL DEFAULT "group", created_by BIGINT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, CONSTRAINT fk_chat_room_creator FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
         'CREATE TABLE IF NOT EXISTS chat_members (room_id BIGINT UNSIGNED NOT NULL, user_id BIGINT UNSIGNED NOT NULL, role ENUM("member","owner") NOT NULL DEFAULT "member", last_read_message_id BIGINT UNSIGNED NOT NULL DEFAULT 0, joined_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (room_id,user_id), CONSTRAINT fk_chat_member_room FOREIGN KEY (room_id) REFERENCES chat_rooms(id) ON DELETE CASCADE, CONSTRAINT fk_chat_member_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
         'CREATE TABLE IF NOT EXISTS chat_messages (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, room_id BIGINT UNSIGNED NOT NULL, user_id BIGINT UNSIGNED NULL, body TEXT NOT NULL, status ENUM("visible","hidden") NOT NULL DEFAULT "visible", created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT fk_chat_message_room FOREIGN KEY (room_id) REFERENCES chat_rooms(id) ON DELETE CASCADE, CONSTRAINT fk_chat_message_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL, INDEX chat_room_messages (room_id,id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
@@ -424,6 +421,10 @@ function namyu_migrate(): void
             'ALTER TABLE posts ADD COLUMN tags VARCHAR(255) NOT NULL DEFAULT "" AFTER category',
             'ALTER TABLE posts ADD INDEX post_search (board_id,status,category,title)',
             'ALTER TABLE characters ADD COLUMN growth_stage VARCHAR(80) NOT NULL DEFAULT "" AFTER image_path',
+            'ALTER TABLE fish_entries ADD COLUMN reward_currency INT UNSIGNED NOT NULL DEFAULT 0 AFTER item_id',
+            'ALTER TABLE explore_regions ADD COLUMN reward_currency INT UNSIGNED NOT NULL DEFAULT 0 AFTER reward_quantity',
+            'ALTER TABLE fishing_spots ADD COLUMN success_rate TINYINT UNSIGNED NOT NULL DEFAULT 70 AFTER description',
+            'ALTER TABLE fish_entries ADD COLUMN image_path VARCHAR(255) NULL AFTER item_id',
         ]
         as $sql
     ) {
@@ -617,6 +618,7 @@ function namyu_public_board_posts(
     int $offset = 0,
     string $query = '',
     string $category = '',
+    string $tag = '',
 ): array {
     $limit = max(1, min(100, $limit));
     $offset = max(0, $offset);
@@ -624,6 +626,7 @@ function namyu_public_board_posts(
     $params = [$boardId];
     $query = mb_substr(trim($query), 0, 80);
     $category = mb_substr(trim($category), 0, 60);
+    $tag = mb_substr(trim($tag), 0, 60);
     if ($query !== '') {
         $where[] = '(p.title LIKE ? OR p.content LIKE ? OR p.tags LIKE ?)';
         $like = '%' . $query . '%';
@@ -632,6 +635,10 @@ function namyu_public_board_posts(
     if ($category !== '') {
         $where[] = 'p.category=?';
         $params[] = $category;
+    }
+    if ($tag !== '') {
+        $where[] = "CONCAT(',',REPLACE(p.tags,' ',''),',') LIKE CONCAT('%,',?,',%')";
+        $params[] = str_replace(' ', '', $tag);
     }
     $stmt = namyu_db()->prepare(
         'SELECT p.id,p.title,p.content,p.category,p.tags,p.is_notice AS isNotice,p.thumbnail_path AS thumbnailPath,p.view_count AS viewCount,p.created_at AS createdAt,u.display_name AS authorName FROM posts p LEFT JOIN users u ON u.id=p.author_id WHERE ' .
@@ -642,12 +649,13 @@ function namyu_public_board_posts(
     $rows = $stmt->fetchAll();
     return is_array($rows) ? $rows : [];
 }
-function namyu_public_board_post_count(int $boardId, string $query = '', string $category = ''): int
+function namyu_public_board_post_count(int $boardId, string $query = '', string $category = '', string $tag = ''): int
 {
     $where = ['board_id=?', "status='published'"];
     $params = [$boardId];
     $query = mb_substr(trim($query), 0, 80);
     $category = mb_substr(trim($category), 0, 60);
+    $tag = mb_substr(trim($tag), 0, 60);
     if ($query !== '') {
         $where[] = '(title LIKE ? OR content LIKE ? OR tags LIKE ?)';
         $like = '%' . $query . '%';
@@ -656,6 +664,10 @@ function namyu_public_board_post_count(int $boardId, string $query = '', string 
     if ($category !== '') {
         $where[] = 'category=?';
         $params[] = $category;
+    }
+    if ($tag !== '') {
+        $where[] = "CONCAT(',',REPLACE(tags,' ',''),',') LIKE CONCAT('%,',?,',%')";
+        $params[] = str_replace(' ', '', $tag);
     }
     $stmt = namyu_db()->prepare('SELECT COUNT(*) FROM posts WHERE ' . implode(' AND ', $where));
     $stmt->execute($params);
@@ -1201,6 +1213,12 @@ function namyu_delete_item(int $id): bool
         return false;
     }
 }
+function namyu_currency_name(): string
+{
+    $site = namyu_site_config();
+    $name = trim((string) ($site['currencyName'] ?? ''));
+    return $name !== '' ? $name : '코인';
+}
 function namyu_wallet(int $userId): int
 {
     $stmt = namyu_db()->prepare('INSERT IGNORE INTO user_wallets (user_id,balance) VALUES (?,100)');
@@ -1208,6 +1226,37 @@ function namyu_wallet(int $userId): int
     $stmt = namyu_db()->prepare('SELECT balance FROM user_wallets WHERE user_id=?');
     $stmt->execute([$userId]);
     return (int) $stmt->fetchColumn();
+}
+function namyu_credit_wallet(int $userId, int $amount): void
+{
+    if ($amount <= 0) {
+        return;
+    }
+    namyu_wallet($userId);
+    $stmt = namyu_db()->prepare('UPDATE user_wallets SET balance=balance+? WHERE user_id=?');
+    $stmt->execute([$amount, $userId]);
+}
+function namyu_admin_adjust_wallet(int $userId, int $delta): bool
+{
+    if ($delta === 0) {
+        return true;
+    }
+    namyu_wallet($userId);
+    $stmt = namyu_db()->prepare('UPDATE user_wallets SET balance=GREATEST(0,CAST(balance AS SIGNED)+?) WHERE user_id=?');
+    return $stmt->execute([$delta, $userId]);
+}
+function namyu_admin_adjust_inventory(int $userId, int $itemId, int $delta): bool
+{
+    if ($itemId < 1 || $delta === 0) {
+        return false;
+    }
+    $stmt = namyu_db()->prepare('SELECT id FROM economy_items WHERE id=?');
+    $stmt->execute([$itemId]);
+    if ($stmt->fetchColumn() === false) {
+        return false;
+    }
+    namyu_add_inventory($userId, $itemId, $delta);
+    return true;
 }
 function namyu_add_inventory(int $userId, int $itemId, int $quantity): void
 {
@@ -1265,7 +1314,7 @@ function namyu_buy_item(int $userId, int $itemId, int $quantity): bool
 function namyu_explore_regions(bool $admin = false): array
 {
     $stmt = namyu_db()->query(
-        'SELECT r.id,r.slug,r.name,r.description,r.requirement,r.reward_item_id AS rewardItemId,r.reward_quantity AS rewardQuantity,r.image_path AS imagePath,r.status,i.name AS rewardName FROM explore_regions r LEFT JOIN economy_items i ON i.id=r.reward_item_id ' .
+        'SELECT r.id,r.slug,r.name,r.description,r.requirement,r.reward_item_id AS rewardItemId,r.reward_quantity AS rewardQuantity,r.reward_currency AS rewardCurrency,r.image_path AS imagePath,r.status,i.name AS rewardName FROM explore_regions r LEFT JOIN economy_items i ON i.id=r.reward_item_id ' .
             ($admin ? '' : 'WHERE r.status="published"') .
             ' ORDER BY r.id DESC',
     );
@@ -1279,6 +1328,7 @@ function namyu_save_explore_region(array $input, ?int $id = null): ?int
     $requirement = mb_substr(trim((string) ($input['requirement'] ?? '')), 0, 255);
     $reward = max(0, (int) ($input['rewardItemId'] ?? 0));
     $qty = max(0, min(999, (int) ($input['rewardQuantity'] ?? 0)));
+    $currency = max(0, min(1000000, (int) ($input['rewardCurrency'] ?? 0)));
     $image = trim((string) ($input['imagePath'] ?? ''));
     if ($image !== '' && preg_match('#^/media\?file=[a-f0-9]{32}\.(?:png|jpe?g|webp|gif)$#', $image) !== 1) {
         $image = '';
@@ -1292,7 +1342,7 @@ function namyu_save_explore_region(array $input, ?int $id = null): ?int
     try {
         if ($id !== null && $id > 0) {
             $stmt = namyu_db()->prepare(
-                'UPDATE explore_regions SET slug=?,name=?,description=?,requirement=?,reward_item_id=?,reward_quantity=?,image_path=?,status=? WHERE id=?',
+                'UPDATE explore_regions SET slug=?,name=?,description=?,requirement=?,reward_item_id=?,reward_quantity=?,reward_currency=?,image_path=?,status=? WHERE id=?',
             );
             return $stmt->execute([
                 $slug,
@@ -1301,6 +1351,7 @@ function namyu_save_explore_region(array $input, ?int $id = null): ?int
                 $requirement,
                 $reward ?: null,
                 $qty,
+                $currency,
                 $image ?: null,
                 $status,
                 $id,
@@ -1309,13 +1360,37 @@ function namyu_save_explore_region(array $input, ?int $id = null): ?int
                 : null;
         }
         $stmt = namyu_db()->prepare(
-            'INSERT INTO explore_regions (slug,name,description,requirement,reward_item_id,reward_quantity,image_path,status) VALUES (?,?,?,?,?,?,?,?)',
+            'INSERT INTO explore_regions (slug,name,description,requirement,reward_item_id,reward_quantity,reward_currency,image_path,status) VALUES (?,?,?,?,?,?,?,?,?)',
         );
-        $stmt->execute([$slug, $name, $description, $requirement, $reward ?: null, $qty, $image ?: null, $status]);
+        $stmt->execute([$slug, $name, $description, $requirement, $reward ?: null, $qty, $currency, $image ?: null, $status]);
         return (int) namyu_db()->lastInsertId();
     } catch (Throwable) {
         return null;
     }
+}
+function namyu_delete_explore_region(int $id): bool
+{
+    if ($id < 1) {
+        return false;
+    }
+    $stmt = namyu_db()->prepare('DELETE FROM explore_regions WHERE id=?');
+    return $stmt->execute([$id]);
+}
+function namyu_delete_fishing_spot(int $id): bool
+{
+    if ($id < 1) {
+        return false;
+    }
+    $stmt = namyu_db()->prepare('DELETE FROM fishing_spots WHERE id=?');
+    return $stmt->execute([$id]);
+}
+function namyu_delete_fish(int $id): bool
+{
+    if ($id < 1) {
+        return false;
+    }
+    $stmt = namyu_db()->prepare('DELETE FROM fish_entries WHERE id=?');
+    return $stmt->execute([$id]);
 }
 function namyu_activity_ready(int $userId, string $activity): bool
 {
@@ -1347,6 +1422,7 @@ function namyu_run_explore(int $userId, int $regionId): bool
                 if ((int) $region['rewardItemId'] > 0 && (int) $region['rewardQuantity'] > 0) {
                     namyu_add_inventory($userId, (int) $region['rewardItemId'], (int) $region['rewardQuantity']);
                 }
+                namyu_credit_wallet($userId, (int) ($region['rewardCurrency'] ?? 0));
                 $stmt = $db->prepare(
                     'INSERT INTO explore_logs (user_id,region_id,reward_item_id,reward_quantity) VALUES (?,?,?,?)',
                 );
@@ -1372,7 +1448,7 @@ function namyu_run_explore(int $userId, int $regionId): bool
 function namyu_fishing_spots(bool $admin = false): array
 {
     $stmt = namyu_db()->query(
-        'SELECT id,slug,name,description,status FROM fishing_spots ' .
+        'SELECT id,slug,name,description,success_rate AS successRate,status FROM fishing_spots ' .
             ($admin ? '' : 'WHERE status="published"') .
             ' ORDER BY id DESC',
     );
@@ -1383,6 +1459,7 @@ function namyu_save_fishing_spot(array $input, ?int $id = null): ?int
     $slug = namyu_entity_slug('fishing_spots', $id);
     $name = mb_substr(trim((string) ($input['name'] ?? '')), 0, 120);
     $description = mb_substr(trim((string) ($input['description'] ?? '')), 0, 20000);
+    $success = max(0, min(100, (int) ($input['successRate'] ?? 70)));
     $status = in_array($input['status'] ?? 'published', ['draft', 'published', 'hidden'], true)
         ? $input['status']
         : 'published';
@@ -1391,11 +1468,11 @@ function namyu_save_fishing_spot(array $input, ?int $id = null): ?int
     }
     try {
         if ($id !== null && $id > 0) {
-            $stmt = namyu_db()->prepare('UPDATE fishing_spots SET slug=?,name=?,description=?,status=? WHERE id=?');
-            return $stmt->execute([$slug, $name, $description, $status, $id]) ? $id : null;
+            $stmt = namyu_db()->prepare('UPDATE fishing_spots SET slug=?,name=?,description=?,success_rate=?,status=? WHERE id=?');
+            return $stmt->execute([$slug, $name, $description, $success, $status, $id]) ? $id : null;
         }
-        $stmt = namyu_db()->prepare('INSERT INTO fishing_spots (slug,name,description,status) VALUES (?,?,?,?)');
-        $stmt->execute([$slug, $name, $description, $status]);
+        $stmt = namyu_db()->prepare('INSERT INTO fishing_spots (slug,name,description,success_rate,status) VALUES (?,?,?,?,?)');
+        $stmt->execute([$slug, $name, $description, $success, $status]);
         return (int) namyu_db()->lastInsertId();
     } catch (Throwable) {
         return null;
@@ -1409,7 +1486,7 @@ function namyu_fish_entries(int $spotId = 0, bool $admin = false): array
         $where[] = 'f.status="published"';
     }
     $stmt = namyu_db()->prepare(
-        'SELECT f.id,f.spot_id AS spotId,f.item_id AS itemId,f.name,f.probability,f.description,f.status,s.name AS spotName,i.name AS itemName FROM fish_entries f JOIN fishing_spots s ON s.id=f.spot_id LEFT JOIN economy_items i ON i.id=f.item_id WHERE ' .
+        'SELECT f.id,f.spot_id AS spotId,f.item_id AS itemId,f.image_path AS imagePath,f.reward_currency AS rewardCurrency,f.name,f.probability,f.description,f.status,s.name AS spotName,i.name AS itemName FROM fish_entries f JOIN fishing_spots s ON s.id=f.spot_id LEFT JOIN economy_items i ON i.id=f.item_id WHERE ' .
             implode(' AND ', $where) .
             ' ORDER BY s.name,f.name',
     );
@@ -1420,6 +1497,11 @@ function namyu_save_fish(array $input, ?int $id = null): ?int
 {
     $spot = max(0, (int) ($input['spotId'] ?? 0));
     $item = max(0, (int) ($input['itemId'] ?? 0));
+    $currency = max(0, min(1000000, (int) ($input['rewardCurrency'] ?? 0)));
+    $image = trim((string) ($input['imagePath'] ?? ''));
+    if ($image !== '' && preg_match('#^/media\?file=[a-f0-9]{32}\.(?:png|jpe?g|webp|gif)$#', $image) !== 1) {
+        $image = '';
+    }
     $name = mb_substr(trim((string) ($input['name'] ?? '')), 0, 120);
     $prob = max(1, min(10000, (int) ($input['probability'] ?? 100)));
     $description = mb_substr(trim((string) ($input['description'] ?? '')), 0, 20000);
@@ -1431,14 +1513,14 @@ function namyu_save_fish(array $input, ?int $id = null): ?int
     }
     if ($id !== null && $id > 0) {
         $stmt = namyu_db()->prepare(
-            'UPDATE fish_entries SET spot_id=?,item_id=?,name=?,probability=?,description=?,status=? WHERE id=?',
+            'UPDATE fish_entries SET spot_id=?,item_id=?,image_path=?,reward_currency=?,name=?,probability=?,description=?,status=? WHERE id=?',
         );
-        return $stmt->execute([$spot, $item ?: null, $name, $prob, $description, $status, $id]) ? $id : null;
+        return $stmt->execute([$spot, $item ?: null, $image ?: null, $currency, $name, $prob, $description, $status, $id]) ? $id : null;
     }
     $stmt = namyu_db()->prepare(
-        'INSERT INTO fish_entries (spot_id,item_id,name,probability,description,status) VALUES (?,?,?,?,?,?)',
+        'INSERT INTO fish_entries (spot_id,item_id,image_path,reward_currency,name,probability,description,status) VALUES (?,?,?,?,?,?,?,?)',
     );
-    $stmt->execute([$spot, $item ?: null, $name, $prob, $description, $status]);
+    $stmt->execute([$spot, $item ?: null, $image ?: null, $currency, $name, $prob, $description, $status]);
     return (int) namyu_db()->lastInsertId();
 }
 function namyu_run_fishing(int $userId, int $spotId): ?array
@@ -1446,11 +1528,13 @@ function namyu_run_fishing(int $userId, int $spotId): ?array
     if ($spotId < 1) {
         return null;
     }
-    $stmt = namyu_db()->prepare('SELECT id FROM fishing_spots WHERE id=? AND status="published"');
+    $stmt = namyu_db()->prepare('SELECT success_rate FROM fishing_spots WHERE id=? AND status="published"');
     $stmt->execute([$spotId]);
-    if ($stmt->fetchColumn() === false) {
+    $successRate = $stmt->fetchColumn();
+    if ($successRate === false) {
         return null;
     }
+    $successRate = max(0, min(100, (int) $successRate));
     $db = namyu_db();
     $db->beginTransaction();
     try {
@@ -1462,6 +1546,12 @@ function namyu_run_fishing(int $userId, int $spotId): ?array
         if ($fish === []) {
             $db->rollBack();
             return null;
+        }
+        if (random_int(1, 100) > $successRate) {
+            $stmt = namyu_db()->prepare('INSERT INTO fishing_logs (user_id,spot_id,fish_id,item_id) VALUES (?,?,NULL,NULL)');
+            $stmt->execute([$userId, $spotId]);
+            $db->commit();
+            return ['status' => 'miss'];
         }
         $sum = array_sum(array_map(static fn(array $row): int => (int) $row['probability'], $fish));
         $roll = random_int(1, max(1, $sum));
@@ -1477,10 +1567,11 @@ function namyu_run_fishing(int $userId, int $spotId): ?array
         if ((int) $caught['itemId'] > 0) {
             namyu_add_inventory($userId, (int) $caught['itemId'], 1);
         }
+        namyu_credit_wallet($userId, (int) ($caught['rewardCurrency'] ?? 0));
         $stmt = namyu_db()->prepare('INSERT INTO fishing_logs (user_id,spot_id,fish_id,item_id) VALUES (?,?,?,?)');
         $stmt->execute([$userId, $spotId, (int) $caught['id'], (int) $caught['itemId'] ?: null]);
         $db->commit();
-        return $caught;
+        return array_merge($caught, ['status' => 'catch']);
     } catch (Throwable) {
         if ($db->inTransaction()) {
             $db->rollBack();
@@ -1491,10 +1582,37 @@ function namyu_run_fishing(int $userId, int $spotId): ?array
 function namyu_fishing_collection(int $userId): array
 {
     $stmt = namyu_db()->prepare(
-        'SELECT DISTINCT f.id,f.name,f.description,s.name AS spotName,i.name AS itemName FROM fishing_logs l JOIN fish_entries f ON f.id=l.fish_id JOIN fishing_spots s ON s.id=f.spot_id LEFT JOIN economy_items i ON i.id=f.item_id WHERE l.user_id=? ORDER BY s.name,f.name',
+        'SELECT DISTINCT f.id,f.name,f.description,f.image_path AS imagePath,s.name AS spotName,i.name AS itemName FROM fishing_logs l JOIN fish_entries f ON f.id=l.fish_id JOIN fishing_spots s ON s.id=f.spot_id LEFT JOIN economy_items i ON i.id=f.item_id WHERE l.user_id=? ORDER BY s.name,f.name',
     );
     $stmt->execute([$userId]);
     return $stmt->fetchAll() ?: [];
+}
+function namyu_spot_messages(int $spotId, int $limit = 50): array
+{
+    if ($spotId < 1) {
+        return [];
+    }
+    $limit = max(1, min(200, $limit));
+    $stmt = namyu_db()->prepare(
+        'SELECT m.id,m.body,m.created_at AS createdAt,u.display_name AS authorName FROM spot_messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.spot_id=? ORDER BY m.id DESC LIMIT ' .
+            $limit,
+    );
+    $stmt->execute([$spotId]);
+    return array_reverse($stmt->fetchAll() ?: []);
+}
+function namyu_post_spot_message(int $userId, int $spotId, string $body): bool
+{
+    $body = mb_substr(trim($body), 0, 500);
+    if ($userId < 1 || $spotId < 1 || $body === '') {
+        return false;
+    }
+    $stmt = namyu_db()->prepare('SELECT id FROM fishing_spots WHERE id=? AND status="published"');
+    $stmt->execute([$spotId]);
+    if ($stmt->fetchColumn() === false) {
+        return false;
+    }
+    $stmt = namyu_db()->prepare('INSERT INTO spot_messages (spot_id,user_id,body) VALUES (?,?,?)');
+    return $stmt->execute([$spotId, $userId, $body]);
 }
 function namyu_chat_rooms(?int $userId = null, bool $admin = false): array
 {

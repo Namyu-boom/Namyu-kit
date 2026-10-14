@@ -1,0 +1,28 @@
+.fishing-spot-card{display:grid;gap:8px;padding:14px;color:#403747;background:#fff;border:1px solid #ded3e4;text-decoration:none}
+.fishing-spot-card:hover,.fishing-spot-card:focus-visible{border-color:#816d8e;box-shadow:0 10px 25px #5f4d6918}
+.fishing-stage{display:flex;flex-direction:column;align-items:center;gap:18px;margin:28px 0;padding:36px 20px;background:linear-gradient(180deg,#eaf2fb,#dfeaf6);border:1px solid #cdd9ea;border-radius:18px}
+.fishing-result{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
+.fishing-result img{width:160px;height:160px;object-fit:contain;filter:drop-shadow(0 10px 18px #3a506b33)}
+.fishing-result-icon{font-size:72px;line-height:1}
+.fishing-result strong{font-size:1.25rem;color:#2f3f55}
+.fishing-result small{color:#5f6f85}
+.fishing-result.is-catch{animation:fishing-pop .5s ease}
+.fishing-result.is-miss{opacity:.85}
+@keyframes fishing-pop{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
+.fishing-cast-button{min-width:160px;padding:14px 28px;border:0;border-radius:12px;background:#665170;color:#fff;font-size:1rem;font-weight:800;cursor:pointer}
+.fishing-cast-button:hover{background:#816d8e}
+.fishing-casting{font-weight:800;color:#5f6f85;animation:fishing-bob 1s ease-in-out infinite}
+@keyframes fishing-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+.fishing-chat{margin-top:28px}
+.fishing-chat-log{display:flex;flex-direction:column;gap:6px;max-height:280px;overflow-y:auto;padding:16px;background:#fff;border:1px solid #ded3e4;border-radius:12px}
+.fishing-chat-log p{margin:0;color:#403747;line-height:1.6}
+.fishing-chat-log strong{color:#665170;margin-right:6px}
+.fishing-chat-log time{margin-left:6px;color:#9a8fa6;font-size:.72rem}
+.fishing-chat-form{display:flex;gap:8px;margin-top:12px}
+.fishing-chat-form input[name=body]{flex:1;padding:12px;border:1px solid #ded3e4;border-radius:10px}
+.fishing-chat-form button{padding:12px 18px;border:0;border-radius:10px;background:#665170;color:#fff;font-weight:800;cursor:pointer}
+@media (prefers-color-scheme:dark){
+    .fishing-stage{background:linear-gradient(180deg,#26303f,#1d2733);border-color:#33404f}
+    .fishing-result strong{color:#dce6f2}
+    .fishing-chat-log,.fishing-spot-card{background:#222a33;border-color:#33404f;color:#dce6f2}
+}

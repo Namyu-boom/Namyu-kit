@@ -58,8 +58,8 @@ if ($error !== '' && $showForm) {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>캐릭터 관리 · NAMYU KIT</title>
-        <link rel="stylesheet" href="/assets/css/base.css?v=20261014-11" />
-        <link rel="stylesheet" href="/assets/css/admin.css?v=20261014-11" />
+        <link rel="stylesheet" href="/assets/css/base.css?v=20261014-13" />
+        <link rel="stylesheet" href="/assets/css/admin.css?v=20261014-13" />
         <link rel="stylesheet" href="/assets/css/admin-boards.css" />
         <link rel="stylesheet" href="/assets/css/admin-board-pages.css" />
     </head>

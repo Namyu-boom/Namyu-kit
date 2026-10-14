@@ -19,6 +19,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 $items = namyu_items(false);
 $balance = $user !== null ? namyu_wallet((int) $user['id']) : 0;
+$currencyName = namyu_currency_name();
 $categories = namyu_item_categories();
 $categoryFilter = max(0, (int) ($_GET['category'] ?? 0));
 if ($categoryFilter) {
@@ -33,8 +34,8 @@ if ($categoryFilter) {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>상점 · <?= $escape($site['name'] ?? 'NAMYU') ?></title>
-        <link rel="stylesheet" href="/assets/css/base.css?v=20261014-11" />
-        <link rel="stylesheet" href="/assets/css/published-page.css?v=20261014-11" />
+        <link rel="stylesheet" href="/assets/css/base.css?v=20261014-13" />
+        <link rel="stylesheet" href="/assets/css/published-page.css?v=20261014-13" />
     </head>
     <body>
         <header class="published-header">
@@ -54,7 +55,7 @@ if ($categoryFilter) {
             <header class="notice-heading">
                 <p>상점</p>
                 <h1>상점</h1>
-                <span><?= $user !== null ? '보유 재화 ' . (int) $balance : '로그인 후 구매할 수 있습니다.' ?></span>
+                <span><?= $user !== null ? '보유 ' . $escape($currencyName) . ' ' . (int) $balance : '로그인 후 구매할 수 있습니다.' ?></span>
             </header>
             <?php if($success!==''): ?>
             <p class="board-form-success" role="status"><?= $escape($success) ?></p>
@@ -85,7 +86,7 @@ if ($categoryFilter) {
                         <input type="hidden" name="csrf_token" value="<?= $escape(namyu_csrf_token()) ?>" />
                         <input type="hidden" name="item_id" value="<?= (int) $item['id'] ?>" />
                         <input type="number" name="quantity" aria-label="구매 수량" min="1" max="99" value="1" />
-                        <button type="submit"><?= (int) $item['price'] ?> 구매</button>
+                        <button type="submit"><?= (int) $item['price'] ?> <?= $escape($currencyName) ?> 구매</button>
                     </form>
                 </article>
                 <?php endforeach; ?>

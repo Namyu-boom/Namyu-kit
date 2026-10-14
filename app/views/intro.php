@@ -16,7 +16,7 @@ $color = static fn(mixed $value, string $fallback): string => namyu_color($value
         <meta name="theme-color" content="<?= $escape($color($theme['background'] ?? null, '#0d0f14')) ?>" />
         <meta name="description" content="<?= $escape($site['description'] ?? '') ?>" />
         <title><?= $escape($site['name'] ?? 'NAMYU') ?></title>
-        <link rel="stylesheet" href="/assets/css/base.css?v=20261014-11" />
+        <link rel="stylesheet" href="/assets/css/base.css?v=20261014-13" />
         <link rel="stylesheet" href="/assets/css/intro.css" />
         <style nonce="<?= $escape($styleNonce) ?>">
             
