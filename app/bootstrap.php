@@ -122,6 +122,7 @@ function namyu_admin_global_nav_html(string $currentPath, bool $side = false): s
             ['/admin/pages', '페이지 편집'],
             ['/admin/common-elements', '공통 요소 표시'],
             ['/admin/character-fields', '캐릭터 항목 설정'],
+            ['/admin/stats', '스탯 관리'],
             ['/admin/menus', '사이트 메뉴'],
             ['/admin/templates', '템플릿'],
         ],
@@ -396,6 +397,7 @@ function namyu_migrate(): void
         'CREATE TABLE IF NOT EXISTS fish_entries (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, spot_id BIGINT UNSIGNED NOT NULL, item_id BIGINT UNSIGNED NULL, name VARCHAR(120) NOT NULL, probability SMALLINT UNSIGNED NOT NULL DEFAULT 100, description TEXT NOT NULL, status ENUM("draft","published","hidden") NOT NULL DEFAULT "published", CONSTRAINT fk_fish_spot FOREIGN KEY (spot_id) REFERENCES fishing_spots(id) ON DELETE CASCADE, CONSTRAINT fk_fish_item FOREIGN KEY (item_id) REFERENCES economy_items(id) ON DELETE SET NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
         'CREATE TABLE IF NOT EXISTS fishing_logs (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, user_id BIGINT UNSIGNED NOT NULL, spot_id BIGINT UNSIGNED NOT NULL, fish_id BIGINT UNSIGNED NULL, item_id BIGINT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT fk_fishing_log_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE, CONSTRAINT fk_fishing_log_spot FOREIGN KEY (spot_id) REFERENCES fishing_spots(id) ON DELETE CASCADE, CONSTRAINT fk_fishing_log_fish FOREIGN KEY (fish_id) REFERENCES fish_entries(id) ON DELETE SET NULL, CONSTRAINT fk_fishing_log_item FOREIGN KEY (item_id) REFERENCES economy_items(id) ON DELETE SET NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
         'CREATE TABLE IF NOT EXISTS spot_messages (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, spot_id BIGINT UNSIGNED NOT NULL, user_id BIGINT UNSIGNED NULL, body VARCHAR(500) NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX spot_message_list (spot_id,id), CONSTRAINT fk_spot_message_spot FOREIGN KEY (spot_id) REFERENCES fishing_spots(id) ON DELETE CASCADE, CONSTRAINT fk_spot_message_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+        'CREATE TABLE IF NOT EXISTS presence (context VARCHAR(80) NOT NULL, user_id BIGINT UNSIGNED NOT NULL, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, PRIMARY KEY (context,user_id), INDEX presence_recent (context,updated_at), CONSTRAINT fk_presence_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
         'CREATE TABLE IF NOT EXISTS chat_rooms (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, title VARCHAR(160) NOT NULL, room_type ENUM("direct","group") NOT NULL DEFAULT "group", created_by BIGINT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, CONSTRAINT fk_chat_room_creator FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
         'CREATE TABLE IF NOT EXISTS chat_members (room_id BIGINT UNSIGNED NOT NULL, user_id BIGINT UNSIGNED NOT NULL, role ENUM("member","owner") NOT NULL DEFAULT "member", last_read_message_id BIGINT UNSIGNED NOT NULL DEFAULT 0, joined_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (room_id,user_id), CONSTRAINT fk_chat_member_room FOREIGN KEY (room_id) REFERENCES chat_rooms(id) ON DELETE CASCADE, CONSTRAINT fk_chat_member_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
         'CREATE TABLE IF NOT EXISTS chat_messages (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, room_id BIGINT UNSIGNED NOT NULL, user_id BIGINT UNSIGNED NULL, body TEXT NOT NULL, status ENUM("visible","hidden") NOT NULL DEFAULT "visible", created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT fk_chat_message_room FOREIGN KEY (room_id) REFERENCES chat_rooms(id) ON DELETE CASCADE, CONSTRAINT fk_chat_message_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL, INDEX chat_room_messages (room_id,id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
@@ -425,6 +427,7 @@ function namyu_migrate(): void
             'ALTER TABLE explore_regions ADD COLUMN reward_currency INT UNSIGNED NOT NULL DEFAULT 0 AFTER reward_quantity',
             'ALTER TABLE fishing_spots ADD COLUMN success_rate TINYINT UNSIGNED NOT NULL DEFAULT 70 AFTER description',
             'ALTER TABLE fish_entries ADD COLUMN image_path VARCHAR(255) NULL AFTER item_id',
+            'ALTER TABLE posts ADD COLUMN password_hash VARCHAR(255) NULL AFTER status',
         ]
         as $sql
     ) {
@@ -641,7 +644,7 @@ function namyu_public_board_posts(
         $params[] = str_replace(' ', '', $tag);
     }
     $stmt = namyu_db()->prepare(
-        'SELECT p.id,p.title,p.content,p.category,p.tags,p.is_notice AS isNotice,p.thumbnail_path AS thumbnailPath,p.view_count AS viewCount,p.created_at AS createdAt,u.display_name AS authorName FROM posts p LEFT JOIN users u ON u.id=p.author_id WHERE ' .
+        'SELECT p.id,p.title,p.content,p.category,p.tags,p.is_notice AS isNotice,p.password_hash IS NOT NULL AS locked,p.thumbnail_path AS thumbnailPath,p.view_count AS viewCount,p.created_at AS createdAt,u.display_name AS authorName FROM posts p LEFT JOIN users u ON u.id=p.author_id WHERE ' .
             implode(' AND ', $where) .
             " ORDER BY p.is_notice DESC,p.id DESC LIMIT {$limit} OFFSET {$offset}",
     );
@@ -698,7 +701,7 @@ function namyu_board_categories(int $boardId): array
 function namyu_board_post(int $boardId, int $postId, bool $admin = false): ?array
 {
     $sql =
-        'SELECT p.id,p.board_id AS boardId,p.author_id AS authorId,p.title,p.content,p.category,p.tags,p.status,p.is_notice AS isNotice,p.thumbnail_path AS thumbnailPath,p.view_count AS viewCount,p.created_at AS createdAt,p.updated_at AS updatedAt,u.display_name AS authorName FROM posts p LEFT JOIN users u ON u.id=p.author_id WHERE p.board_id=? AND p.id=?' .
+        'SELECT p.id,p.board_id AS boardId,p.author_id AS authorId,p.title,p.content,p.category,p.tags,p.status,p.password_hash AS passwordHash,p.is_notice AS isNotice,p.thumbnail_path AS thumbnailPath,p.view_count AS viewCount,p.created_at AS createdAt,p.updated_at AS updatedAt,u.display_name AS authorName FROM posts p LEFT JOIN users u ON u.id=p.author_id WHERE p.board_id=? AND p.id=?' .
         ($admin ? '' : " AND p.status='published'");
     $stmt = namyu_db()->prepare($sql);
     $stmt->execute([$boardId, $postId]);
@@ -848,12 +851,18 @@ function namyu_save_board_post(int $boardId, array $input, ?int $postId = null):
     }
     $author = namyu_current_user();
     $authorId = $author === null ? null : (int) $author['id'];
+    $password = (string) ($input['postPassword'] ?? '');
+    $passwordHash = $password !== '' ? password_hash($password, PASSWORD_DEFAULT) : null;
     if ($postId !== null && $postId > 0) {
-        if (namyu_board_post($boardId, $postId, true) === null) {
+        $existing = namyu_board_post($boardId, $postId, true);
+        if ($existing === null) {
             return null;
         }
+        if ($passwordHash === null) {
+            $passwordHash = ($input['clearPassword'] ?? '') === '1' ? null : ($existing['passwordHash'] ?? null);
+        }
         $stmt = namyu_db()->prepare(
-            'UPDATE posts SET title=?,content=?,category=?,tags=?,thumbnail_path=?,is_notice=?,status=? WHERE board_id=? AND id=?',
+            'UPDATE posts SET title=?,content=?,category=?,tags=?,thumbnail_path=?,is_notice=?,status=?,password_hash=? WHERE board_id=? AND id=?',
         );
         if (
             !$stmt->execute([
@@ -864,6 +873,7 @@ function namyu_save_board_post(int $boardId, array $input, ?int $postId = null):
                 $thumbnail !== '' ? $thumbnail : null,
                 $isNotice,
                 $status,
+                $passwordHash,
                 $boardId,
                 $postId,
             ])
@@ -874,7 +884,7 @@ function namyu_save_board_post(int $boardId, array $input, ?int $postId = null):
         return $postId;
     }
     $stmt = namyu_db()->prepare(
-        'INSERT INTO posts (board_id,author_id,title,content,category,tags,thumbnail_path,is_notice,status) VALUES (?,?,?,?,?,?,?,?,?)',
+        'INSERT INTO posts (board_id,author_id,title,content,category,tags,thumbnail_path,is_notice,status,password_hash) VALUES (?,?,?,?,?,?,?,?,?,?)',
     );
     if (
         !$stmt->execute([
@@ -887,6 +897,7 @@ function namyu_save_board_post(int $boardId, array $input, ?int $postId = null):
             $thumbnail !== '' ? $thumbnail : null,
             $isNotice,
             $status,
+            $passwordHash,
         ])
     ) {
         return null;
@@ -904,7 +915,7 @@ function namyu_post_images(int $postId): array
     $stmt->execute([$postId]);
     return $stmt->fetchAll() ?: [];
 }
-function namyu_add_post_images(int $postId, mixed $uploads, int $maxImages = 5): int
+function namyu_add_post_images(int $postId, mixed $uploads, int $maxImages = 200): int
 {
     if ($postId < 1 || !is_array($uploads) || !is_array($uploads['name'] ?? null)) {
         return 0;
@@ -1540,12 +1551,12 @@ function namyu_run_fishing(int $userId, int $spotId): ?array
     try {
         if (!namyu_activity_ready($userId, 'fishing')) {
             $db->rollBack();
-            return null;
+            return ['status' => 'cooldown'];
         }
         $fish = namyu_fish_entries($spotId, false);
         if ($fish === []) {
             $db->rollBack();
-            return null;
+            return ['status' => 'empty'];
         }
         if (random_int(1, 100) > $successRate) {
             $stmt = namyu_db()->prepare('INSERT INTO fishing_logs (user_id,spot_id,fish_id,item_id) VALUES (?,?,NULL,NULL)');
@@ -1587,18 +1598,54 @@ function namyu_fishing_collection(int $userId): array
     $stmt->execute([$userId]);
     return $stmt->fetchAll() ?: [];
 }
-function namyu_spot_messages(int $spotId, int $limit = 50): array
+function namyu_spot_messages(int $spotId, int $limit = 50, int $afterId = 0): array
 {
     if ($spotId < 1) {
         return [];
     }
     $limit = max(1, min(200, $limit));
+    $where = 'm.spot_id=?';
+    $params = [$spotId];
+    if ($afterId > 0) {
+        $where .= ' AND m.id>?';
+        $params[] = $afterId;
+    }
     $stmt = namyu_db()->prepare(
-        'SELECT m.id,m.body,m.created_at AS createdAt,u.display_name AS authorName FROM spot_messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.spot_id=? ORDER BY m.id DESC LIMIT ' .
+        'SELECT m.id,m.body,m.created_at AS createdAt,u.display_name AS authorName,' .
+            '(SELECT name FROM characters WHERE owner_id=m.user_id AND status="approved" ORDER BY id LIMIT 1) AS characterName,' .
+            '(SELECT image_path FROM characters WHERE owner_id=m.user_id AND status="approved" ORDER BY id LIMIT 1) AS characterImage ' .
+            'FROM spot_messages m LEFT JOIN users u ON u.id=m.user_id WHERE ' .
+            $where .
+            ' ORDER BY m.id DESC LIMIT ' .
             $limit,
     );
-    $stmt->execute([$spotId]);
+    $stmt->execute($params);
     return array_reverse($stmt->fetchAll() ?: []);
+}
+function namyu_touch_presence(int $userId, string $context): void
+{
+    if ($userId < 1 || $context === '') {
+        return;
+    }
+    $stmt = namyu_db()->prepare(
+        'INSERT INTO presence (context,user_id) VALUES (?,?) ON DUPLICATE KEY UPDATE updated_at=NOW()',
+    );
+    $stmt->execute([mb_substr($context, 0, 80), $userId]);
+}
+function namyu_online_characters(string $context, int $windowSeconds = 60): array
+{
+    if ($context === '') {
+        return [];
+    }
+    $windowSeconds = max(10, min(600, $windowSeconds));
+    $stmt = namyu_db()->prepare(
+        'SELECT u.id AS userId,u.display_name AS displayName,' .
+            '(SELECT name FROM characters WHERE owner_id=u.id AND status="approved" ORDER BY id LIMIT 1) AS characterName,' .
+            '(SELECT image_path FROM characters WHERE owner_id=u.id AND status="approved" ORDER BY id LIMIT 1) AS characterImage ' .
+            'FROM presence p JOIN users u ON u.id=p.user_id WHERE p.context=? AND p.updated_at>DATE_SUB(NOW(),INTERVAL ? SECOND) ORDER BY characterName,u.display_name',
+    );
+    $stmt->execute([mb_substr($context, 0, 80), $windowSeconds]);
+    return $stmt->fetchAll() ?: [];
 }
 function namyu_post_spot_message(int $userId, int $spotId, string $body): bool
 {
@@ -1682,7 +1729,10 @@ function namyu_create_chat_room(array $input, int $creatorId): ?int
 function namyu_chat_messages(int $roomId, bool $admin = false): array
 {
     $stmt = namyu_db()->prepare(
-        'SELECT m.id,m.room_id AS roomId,m.user_id AS userId,m.body,m.status,m.created_at AS createdAt,u.display_name AS authorName FROM chat_messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.room_id=?' .
+        'SELECT m.id,m.room_id AS roomId,m.user_id AS userId,m.body,m.status,m.created_at AS createdAt,u.display_name AS authorName,' .
+            '(SELECT name FROM characters WHERE owner_id=m.user_id AND status="approved" ORDER BY id LIMIT 1) AS characterName,' .
+            '(SELECT image_path FROM characters WHERE owner_id=m.user_id AND status="approved" ORDER BY id LIMIT 1) AS characterImage ' .
+            'FROM chat_messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.room_id=?' .
             ($admin ? '' : ' AND m.status="visible"') .
             ' ORDER BY m.id DESC LIMIT 200',
     );
@@ -1930,7 +1980,7 @@ function namyu_media_path(string $file): ?string
     }
     return namyu_data_path('uploads' . DIRECTORY_SEPARATOR . $file);
 }
-function namyu_store_uploaded_image(mixed $upload, int $maxBytes = 5242880, ?string &$thumbnailUrl = null): ?string
+function namyu_store_uploaded_image(mixed $upload, int $maxBytes = 104857600, ?string &$thumbnailUrl = null): ?string
 {
     if (
         !is_array($upload) ||
@@ -1952,8 +2002,8 @@ function namyu_store_uploaded_image(mixed $upload, int $maxBytes = 5242880, ?str
         !is_array($dimensions) ||
         (int) ($dimensions[0] ?? 0) < 1 ||
         (int) ($dimensions[1] ?? 0) < 1 ||
-        (int) $dimensions[0] > 4096 ||
-        (int) $dimensions[1] > 4096
+        (int) $dimensions[0] > 15000 ||
+        (int) $dimensions[1] > 15000
     ) {
         return null;
     }
@@ -3324,6 +3374,13 @@ function namyu_validate_page_document(mixed $input, string $key = 'home'): ?arra
                 ($canvas['background'] ?? '') === 'transparent'
                     ? 'transparent'
                     : namyu_color($canvas['background'] ?? '', '#f0e9f5'),
+            'backgroundImage' =>
+                preg_match(
+                    '#^/media\?file=[a-f0-9]{32}\.(?:png|jpe?g|webp|gif)$#',
+                    trim((string) ($canvas['backgroundImage'] ?? '')),
+                ) === 1
+                    ? trim((string) $canvas['backgroundImage'])
+                    : '',
             'overflow' => ($canvas['overflow'] ?? '') === 'hidden' ? 'hidden' : 'visible',
             'effect' => $canvasEffect,
             'effectSpeed' => max(1, min(10, (float) ($canvas['effectSpeed'] ?? 5))),

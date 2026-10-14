@@ -1,0 +1,23 @@
+.chat-room{padding:24px}
+.fishing-chat-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.fishing-chat-head h1{margin:0;font-size:1.4rem}
+.chat-online{display:flex;flex-wrap:wrap;gap:6px}
+.chat-online-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 10px 3px 3px;background:#f2ecf5;border:1px solid #ded3e4;border-radius:999px;font-size:.75rem;color:#5f4d69}
+.chat-online-chip img,.chat-online-chip i{width:22px;height:22px;border-radius:50%;object-fit:cover;display:grid;place-items:center;background:#816d8e;color:#fff;font-style:normal;font-size:.7rem}
+[data-chat-status]{color:#9a8fa6;font-size:.75rem;margin:0 0 10px}
+.chat-log{display:flex;flex-direction:column;gap:12px;max-height:60vh;overflow-y:auto;padding:16px;background:#fff;border:1px solid #ded3e4;border-radius:12px}
+.chat-msg{display:flex;gap:10px;align-items:flex-start}
+.chat-avatar{flex:0 0 36px;width:36px;height:36px;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:#816d8e;color:#fff;font-weight:800}
+.chat-avatar img{width:100%;height:100%;object-fit:cover}
+.chat-bubble{display:flex;flex-direction:column;gap:2px;padding:9px 13px;background:#f2ecf5;border-radius:4px 14px 14px 14px;max-width:80%}
+.chat-bubble b{color:#665170;font-size:.8rem}
+.chat-bubble .chat-text{color:#403747;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.chat-bubble time{color:#9a8fa6;font-size:.68rem}
+.chat-report{margin-top:2px}
+.chat-report summary{color:#b9acc9;font-size:.7rem;cursor:pointer;list-style:none}
+.chat-report form{display:flex;gap:6px;margin-top:6px}
+.chat-report input{flex:1;min-width:0;padding:6px 8px;border:1px solid #ded3e4;border-radius:8px;font-size:.78rem}
+.chat-report button{padding:6px 10px;border:0;border-radius:8px;background:#9b6f78;color:#fff;font-size:.75rem;cursor:pointer}
+.chat-form{display:flex;gap:8px;margin-top:12px}
+.chat-form input[name=body]{flex:1;padding:12px;border:1px solid #ded3e4;border-radius:10px}
+.chat-form button{padding:12px 18px;border:0;border-radius:10px;background:#665170;color:#fff;font-weight:800;cursor:pointer}

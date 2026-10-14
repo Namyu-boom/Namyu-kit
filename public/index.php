@@ -20,7 +20,7 @@ $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
 $path = rtrim($path, '/') ?: '/';
 if ($path === '/install') {
     $site = require dirname(__DIR__) . '/app/config/site.php';
-    require dirname(__DIR__) . '/app/views/install.php';
+    require dirname(__DIR__) . '/app/views/account/install.php';
     exit();
 }
 if (!namyu_db_configured()) {
@@ -32,7 +32,7 @@ try {
     http_response_code(503);
     $databaseError = $error;
     $site = require dirname(__DIR__) . '/app/config/site.php';
-    require dirname(__DIR__) . '/app/views/install.php';
+    require dirname(__DIR__) . '/app/views/account/install.php';
     exit();
 }
 namyu_restore_remembered_login();
@@ -53,8 +53,31 @@ if ($path === '/api/chat/messages') {
         echo json_encode(['error' => '채팅방에 접근할 수 없습니다.']);
         exit();
     }
+    namyu_touch_presence((int) $apiUser['id'], 'chat:' . $apiRoom);
     $apiMessages = namyu_chat_messages($apiRoom);
-    echo json_encode(['messages' => $apiMessages], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    $apiOnline = namyu_online_characters('chat:' . $apiRoom);
+    echo json_encode(
+        [
+            'messages' => array_map(
+                static fn(array $m): array => [
+                    'id' => (int) $m['id'],
+                    'name' => (string) ($m['characterName'] ?: ($m['authorName'] ?: '알 수 없음')),
+                    'image' => (string) ($m['characterImage'] ?? ''),
+                    'body' => (string) $m['body'],
+                    'time' => substr((string) $m['createdAt'], 11, 5),
+                ],
+                $apiMessages,
+            ),
+            'online' => array_map(
+                static fn(array $o): array => [
+                    'name' => (string) ($o['characterName'] ?: $o['displayName']),
+                    'image' => (string) ($o['characterImage'] ?? ''),
+                ],
+                $apiOnline,
+            ),
+        ],
+        JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE,
+    );
     exit();
 }
 
@@ -67,7 +90,7 @@ if (
 ) {
     $commonLayerHtml = (static function (array $site, string $styleNonce, ?string $pageKey, string $path): string {
         ob_start();
-        require dirname(__DIR__) . '/app/views/common-layer.php';
+        require dirname(__DIR__) . '/app/views/page/common-layer.php';
         return (string) ob_get_clean();
     })($site, $styleNonce, $commonPageKey, $path);
 }
@@ -93,7 +116,7 @@ ob_start(static function (string $html) use ($path, $styleNonce, $site, $commonL
             ) ?? $html;
         $html = str_replace(
             '</head>',
-            '<link rel="stylesheet" href="/assets/css/published-page.css?v=20261014-13"></head>',
+            '<link rel="stylesheet" href="/assets/css/core/published-page.css?v=20261014-21"></head>',
             $html,
         );
     }
@@ -146,7 +169,7 @@ ob_start(static function (string $html) use ($path, $styleNonce, $site, $commonL
         $html =
             preg_replace(
                 '/<input\b(?=[^>]*type="file")(?=[^>]*name="thumbnail")[^>]*>/',
-                '$0<small>추가 이미지 (최대 5장)</small><input type="file" name="images[]" accept="image/png,image/jpeg,image/webp,image/gif" multiple>',
+                '$0<small>추가 이미지 (여러 장)</small><input type="file" name="images[]" accept="image/png,image/jpeg,image/webp,image/gif" multiple>',
                 $html,
                 1,
             ) ?? $html;
@@ -240,23 +263,23 @@ ob_start(static function (string $html) use ($path, $styleNonce, $site, $commonL
         $html = str_replace('</aside></div></main>', $cards . '</aside></div></main>', $html);
     }
     $links =
-        '<link rel="stylesheet" href="/assets/css/image-upload-preview.css?v=20261014-1"><script src="/assets/js/image-upload-preview.js?v=20261014-1" defer></script>';
+        '<link rel="stylesheet" href="/assets/css/editor/image-upload-preview.css?v=20261014-1"><script src="/assets/js/feature/image-upload-preview.js?v=20261014-1" defer></script>';
     if (str_contains($html, 'data-confirm=')) {
-        $links .= '<script src="/assets/js/form-confirm.js?v=20261014-1" defer></script>';
+        $links .= '<script src="/assets/js/feature/form-confirm.js?v=20261014-1" defer></script>';
     }
-    if (str_contains($html, 'data-chat-messages') && !str_contains($html, '/assets/js/community-chat.js')) {
-        $links .= '<script src="/assets/js/community-chat.js" defer></script>';
+    if (str_contains($html, 'data-chat-messages') && !str_contains($html, '/assets/js/feature/community-chat.js')) {
+        $links .= '<script src="/assets/js/feature/community-chat.js" defer></script>';
     }
     if ($path === '/admin/members') {
-        $links .= '<link rel="stylesheet" href="/assets/css/admin-member-characters.css">';
+        $links .= '<link rel="stylesheet" href="/assets/css/admin/admin-member-characters.css">';
     }
     if ($path === '/admin/pages') {
         $links .=
-            '<link rel="stylesheet" href="/assets/css/page-editor-layout-fix.css"><link rel="stylesheet" href="/assets/css/page-editor-pan.css?v=20261014-4">';
+            '<link rel="stylesheet" href="/assets/css/editor/page-editor-layout-fix.css"><link rel="stylesheet" href="/assets/css/editor/page-editor-pan.css?v=20261014-4">';
     }
     if (str_starts_with($path, '/admin')) {
         $links .=
-            '<link rel="stylesheet" href="/assets/css/admin-list-filter.css"><script src="/assets/js/admin-list-filter.js" defer></script>';
+            '<link rel="stylesheet" href="/assets/css/admin/admin-list-filter.css"><script src="/assets/js/admin/admin-list-filter.js" defer></script>';
     }
     $html = str_replace(
         '</head>',
@@ -265,7 +288,7 @@ ob_start(static function (string $html) use ($path, $styleNonce, $site, $commonL
     );
     if (!str_starts_with($path, '/admin')) {
         $links .=
-            '<link rel="stylesheet" href="/assets/css/mobile-common-menu.css?v=20261013-1"><script src="/assets/js/mobile-common-menu.js?v=20261013-1" defer></script><script src="/assets/js/common-layer-fit.js?v=20261014-13" defer></script>';
+            '<link rel="stylesheet" href="/assets/css/feature/mobile-common-menu.css?v=20261013-1"><script src="/assets/js/feature/mobile-common-menu.js?v=20261013-1" defer></script><script src="/assets/js/common/common-layer-fit.js?v=20261014-21" defer></script>';
     }
     if (!str_starts_with($path, '/admin') && isset($GLOBALS['document']) && is_array($GLOBALS['document'])) {
         $seo = is_array($GLOBALS['document']['seo'] ?? null) ? $GLOBALS['document']['seo'] : [];
@@ -285,22 +308,22 @@ ob_start(static function (string $html) use ($path, $styleNonce, $site, $commonL
         }
     }
     if (str_starts_with($path, '/admin')) {
-        $links .= '<link rel="stylesheet" href="/assets/css/admin-records.css?v=20261014-3">';
+        $links .= '<link rel="stylesheet" href="/assets/css/admin/admin-records.css?v=20261014-3">';
     }
-    if (!str_contains($html, '/assets/css/feature.css')) {
-        $links .= '<link rel="stylesheet" href="/assets/css/feature.css?v=20261013-1">';
+    if (!str_contains($html, '/assets/css/feature/feature.css')) {
+        $links .= '<link rel="stylesheet" href="/assets/css/feature/feature.css?v=20261013-1">';
     }
     if (str_starts_with($path, '/admin/boards/')) {
-        $links .= '<script src="/assets/js/admin-board-calendar.js?v=20261013-1" defer></script>';
+        $links .= '<script src="/assets/js/admin/admin-board-calendar.js?v=20261013-1" defer></script>';
     }
-    if (str_starts_with($path, '/admin') && !str_contains($html, '/assets/css/admin-unified.css')) {
-        $links .= '<link rel="stylesheet" href="/assets/css/admin-unified.css?v=20261013-1">';
+    if (str_starts_with($path, '/admin') && !str_contains($html, '/assets/css/admin/admin-unified.css')) {
+        $links .= '<link rel="stylesheet" href="/assets/css/admin/admin-unified.css?v=20261013-1">';
     }
     if (!str_starts_with($path, '/admin') && $path !== '/install') {
-        $links .= '<link rel="stylesheet" href="/assets/css/community.css?v=20261014-13">';
+        $links .= '<link rel="stylesheet" href="/assets/css/feature/community.css?v=20261014-21">';
     }
     if (str_starts_with($path, '/admin')) {
-        $links .= '<link rel="stylesheet" href="/assets/css/cms-admin.css?v=20261014-13">';
+        $links .= '<link rel="stylesheet" href="/assets/css/admin/cms-admin.css?v=20261014-21">';
     }
     $html = str_replace('<style>', '<style nonce="' . namyu_escape($styleNonce) . '">', $html);
     return $links === '' ? $html : str_replace('</head>', $links . '</head>', $html);
@@ -315,7 +338,7 @@ if (str_starts_with($path, '/admin') && $path !== '/admin/upload' && namyu_is_ad
         }
         $html = str_replace(
             '</head>',
-            '<link rel="stylesheet" href="/assets/css/admin-global-nav.css?v=20261014-1"><script src="/assets/js/admin-global-nav.js?v=20261014-1" defer></script></head>',
+            '<link rel="stylesheet" href="/assets/css/admin/admin-global-nav.css?v=20261014-1"><script src="/assets/js/admin/admin-global-nav.js?v=20261014-1" defer></script></head>',
             $html,
         );
         $html = preg_replace('/(<aside[^>]*>.*?)(<nav[^>]*>.*?<\/nav>)/s', '$1' . $adminSideNav, $html, 1) ?? $html;
@@ -331,7 +354,7 @@ if (preg_match('#^/preview/template/([a-z0-9-]+)$#', $path, $previewMatch) === 1
     $pageKey = $previewMatch[1];
     $meta = namyu_editable_pages()[$pageKey] ?? null;
     if (is_array($meta) && in_array($meta['kind'] ?? 'template', ['template', 'menu-template'], true)) {
-        require dirname(__DIR__) . '/app/views/editable-public.php';
+        require dirname(__DIR__) . '/app/views/page/editable-public.php';
         exit();
     }
 }
@@ -351,22 +374,22 @@ $menuTemplateKey =
         : namyu_menu_template_for_path($path, $site);
 if ($menuTemplateKey !== null && isset(namyu_editable_pages()[$menuTemplateKey])) {
     $pageKey = $menuTemplateKey;
-    require dirname(__DIR__) . '/app/views/editable-public.php';
+    require dirname(__DIR__) . '/app/views/page/editable-public.php';
     exit();
 }
 if ($path === '/home') {
     $pageKey = 'home';
-    require dirname(__DIR__) . '/app/views/editable-public.php';
+    require dirname(__DIR__) . '/app/views/page/editable-public.php';
     exit();
 }
 if ($path === '/guide') {
     $pageKey = 'guide';
-    require dirname(__DIR__) . '/app/views/editable-public.php';
+    require dirname(__DIR__) . '/app/views/page/editable-public.php';
     exit();
 }
 if ($path === '/board/notice' && isset($_GET['legacy'])) {
     $_GET['id'] = max(0, (int) $_GET['legacy']);
-    require dirname(__DIR__) . '/app/views/notices.php';
+    require dirname(__DIR__) . '/app/views/board/notices.php';
     exit();
 }
 if (preg_match('#^/board/([a-z0-9][a-z0-9-]{1,78})$#', $path, $boardMatch) === 1) {
@@ -379,59 +402,103 @@ if (preg_match('#^/board/([a-z0-9][a-z0-9-]{1,78})$#', $path, $boardMatch) === 1
         empty($_GET['edit']) &&
         empty($_GET['mode'])
     ) {
-        require dirname(__DIR__) . '/app/views/board-calendar.php';
+        require dirname(__DIR__) . '/app/views/board/board-calendar.php';
         exit();
     }
-    require dirname(__DIR__) . '/app/views/board.php';
+    require dirname(__DIR__) . '/app/views/board/board.php';
     exit();
 }
 if ($path === '/login') {
-    require dirname(__DIR__) . '/app/views/login.php';
+    require dirname(__DIR__) . '/app/views/account/login.php';
     exit();
 }
 if ($path === '/register') {
-    require dirname(__DIR__) . '/app/views/register.php';
+    require dirname(__DIR__) . '/app/views/account/register.php';
     exit();
 }
 if ($path === '/mypage') {
-    require dirname(__DIR__) . '/app/views/mypage.php';
+    require dirname(__DIR__) . '/app/views/account/mypage.php';
     exit();
 }
 if (preg_match('#^/member/([1-9][0-9]*)$#', $path, $memberMatch) === 1) {
     $memberId = (int) $memberMatch[1];
-    require dirname(__DIR__) . '/app/views/member-profile.php';
+    require dirname(__DIR__) . '/app/views/character/member-profile.php';
     exit();
 }
 if ($path === '/characters') {
-    require dirname(__DIR__) . '/app/views/characters.php';
+    require dirname(__DIR__) . '/app/views/character/characters.php';
     exit();
 }
 if ($path === '/world') {
-    require dirname(__DIR__) . '/app/views/world.php';
+    require dirname(__DIR__) . '/app/views/world/world.php';
     exit();
 }
 if ($path === '/myroom') {
-    require dirname(__DIR__) . '/app/views/myroom.php';
+    require dirname(__DIR__) . '/app/views/room/myroom.php';
     exit();
 }
 if ($path === '/inventory') {
-    require dirname(__DIR__) . '/app/views/inventory.php';
+    require dirname(__DIR__) . '/app/views/inventory/inventory.php';
     exit();
 }
 if ($path === '/shop') {
-    require dirname(__DIR__) . '/app/views/shop.php';
+    require dirname(__DIR__) . '/app/views/shop/shop.php';
     exit();
 }
 if ($path === '/explore') {
-    require dirname(__DIR__) . '/app/views/explore.php';
+    require dirname(__DIR__) . '/app/views/explore/explore.php';
+    exit();
+}
+if ($path === '/fishing/poll') {
+    while (ob_get_level() > 0) {
+        ob_end_clean();
+    }
+    header('Content-Type: application/json; charset=utf-8');
+    $pollSpot = max(0, (int) ($_GET['spot'] ?? 0));
+    $pollAfter = max(0, (int) ($_GET['after'] ?? 0));
+    $pollUser = namyu_current_user();
+    if ($pollUser !== null && $pollSpot > 0) {
+        namyu_touch_presence((int) $pollUser['id'], 'fishing:' . $pollSpot);
+        if (
+            $_SERVER['REQUEST_METHOD'] === 'POST' &&
+            ($_POST['action'] ?? '') === 'say' &&
+            namyu_verify_csrf()
+        ) {
+            namyu_post_spot_message((int) $pollUser['id'], $pollSpot, (string) ($_POST['body'] ?? ''));
+        }
+    }
+    $pollMessages = namyu_spot_messages($pollSpot, 50, $pollAfter);
+    $pollOnline = namyu_online_characters('fishing:' . $pollSpot);
+    echo json_encode(
+        [
+            'messages' => array_map(
+                static fn(array $m): array => [
+                    'id' => (int) $m['id'],
+                    'name' => (string) ($m['characterName'] ?: ($m['authorName'] ?: '알 수 없음')),
+                    'image' => (string) ($m['characterImage'] ?? ''),
+                    'body' => (string) $m['body'],
+                    'time' => substr((string) $m['createdAt'], 11, 5),
+                ],
+                $pollMessages,
+            ),
+            'online' => array_map(
+                static fn(array $o): array => [
+                    'name' => (string) ($o['characterName'] ?: $o['displayName']),
+                    'image' => (string) ($o['characterImage'] ?? ''),
+                ],
+                $pollOnline,
+            ),
+        ],
+        JSON_UNESCAPED_UNICODE,
+    );
     exit();
 }
 if ($path === '/fishing') {
-    require dirname(__DIR__) . '/app/views/fishing.php';
+    require dirname(__DIR__) . '/app/views/fishing/fishing.php';
     exit();
 }
 if ($path === '/chat') {
-    require dirname(__DIR__) . '/app/views/chat.php';
+    require dirname(__DIR__) . '/app/views/chat/chat.php';
     exit();
 }
 if (
@@ -446,11 +513,11 @@ if (
         '/mypage' => true,
     ])
 ) {
-    require dirname(__DIR__) . '/app/views/feature.php';
+    require dirname(__DIR__) . '/app/views/site/feature.php';
     exit();
 }
 if ($path === '/admin') {
-    require dirname(__DIR__) . '/app/views/admin.php';
+    require dirname(__DIR__) . '/app/views/admin/admin.php';
     exit();
 }
 // 공통 표시 요소는 별도 설정 폼이 아니라 1920×1080 공통 캔버스에서 편집한다.
@@ -458,109 +525,113 @@ if ($path === '/admin/header') {
     namyu_redirect('/admin/pages/?page=common-header');
 }
 if ($path === '/admin/menus') {
-    require dirname(__DIR__) . '/app/views/admin-menus.php';
+    require dirname(__DIR__) . '/app/views/admin/admin-menus.php';
     exit();
 }
 if ($path === '/admin/boards') {
-    require dirname(__DIR__) . '/app/views/admin-boards.php';
+    require dirname(__DIR__) . '/app/views/admin/admin-boards.php';
     exit();
 }
 if ($path === '/admin/members') {
-    require dirname(__DIR__) . '/app/views/admin-members-v2.php';
+    require dirname(__DIR__) . '/app/views/admin/admin-members-v2.php';
     exit();
 }
 if ($path === '/admin/characters') {
-    require dirname(__DIR__) . '/app/views/admin-characters.php';
+    require dirname(__DIR__) . '/app/views/admin/admin-characters.php';
     exit();
 }
 if ($path === '/admin/world') {
-    require dirname(__DIR__) . '/app/views/admin-world.php';
+    require dirname(__DIR__) . '/app/views/admin/admin-world.php';
     exit();
 }
 if ($path === '/admin/item-categories') {
-    require dirname(__DIR__) . '/app/views/admin-item-categories.php';
+    require dirname(__DIR__) . '/app/views/admin/admin-item-categories.php';
     exit();
 }
 if ($path === '/admin/rooms') {
-    require dirname(__DIR__) . '/app/views/admin-rooms.php';
+    require dirname(__DIR__) . '/app/views/admin/admin-rooms.php';
     exit();
 }
 if ($path === '/admin/character-fields') {
-    require dirname(__DIR__) . '/app/views/admin-character-fields.php';
+    require dirname(__DIR__) . '/app/views/admin/admin-character-fields.php';
+    exit();
+}
+if ($path === '/admin/stats') {
+    require dirname(__DIR__) . '/app/views/admin/admin-stats.php';
     exit();
 }
 if ($path === '/admin/common-elements') {
-    require dirname(__DIR__) . '/app/views/admin-common-elements.php';
+    require dirname(__DIR__) . '/app/views/admin/admin-common-elements.php';
     exit();
 }
 if ($path === '/admin/items') {
-    require dirname(__DIR__) . '/app/views/admin-items-v2.php';
+    require dirname(__DIR__) . '/app/views/admin/admin-items-v2.php';
     exit();
 }
 if ($path === '/admin/explore') {
-    require dirname(__DIR__) . '/app/views/admin-explore.php';
+    require dirname(__DIR__) . '/app/views/admin/admin-explore.php';
     exit();
 }
 if ($path === '/admin/fishing') {
-    require dirname(__DIR__) . '/app/views/admin-fishing-v2.php';
+    require dirname(__DIR__) . '/app/views/admin/admin-fishing-v2.php';
     exit();
 }
 if ($path === '/admin/chat') {
-    require dirname(__DIR__) . '/app/views/admin-chat.php';
+    require dirname(__DIR__) . '/app/views/admin/admin-chat.php';
     exit();
 }
 if ($path === '/admin/status') {
-    require dirname(__DIR__) . '/app/views/admin-status.php';
+    require dirname(__DIR__) . '/app/views/admin/admin-status.php';
     exit();
 }
 if ($path === '/admin/backup') {
-    require dirname(__DIR__) . '/app/views/admin-backup.php';
+    require dirname(__DIR__) . '/app/views/admin/admin-backup.php';
     exit();
 }
 if (preg_match('#^/admin/boards/([1-9][0-9]*)$#', $path, $boardAdminMatch) === 1) {
     $boardAdminId = (int) $boardAdminMatch[1];
-    require dirname(__DIR__) . '/app/views/admin-board.php';
+    require dirname(__DIR__) . '/app/views/admin/admin-board.php';
     exit();
 }
 if ($path === '/admin/templates') {
-    require dirname(__DIR__) . '/app/views/admin-templates.php';
+    require dirname(__DIR__) . '/app/views/admin/admin-templates.php';
     exit();
 }
 if ($path === '/admin/page-revisions') {
-    require dirname(__DIR__) . '/app/views/admin-page-revisions.php';
+    require dirname(__DIR__) . '/app/views/admin/admin-page-revisions.php';
     exit();
 }
 if ($path === '/admin/custom-pages') {
-    require dirname(__DIR__) . '/app/views/admin-custom-pages.php';
+    require dirname(__DIR__) . '/app/views/admin/admin-custom-pages.php';
     exit();
 }
 if ($path === '/admin/notices') {
-    require dirname(__DIR__) . '/app/views/admin-notices.php';
+    require dirname(__DIR__) . '/app/views/admin/admin-notices.php';
     exit();
 }
 if ($path === '/admin/pages') {
-    require dirname(__DIR__) . '/app/views/page-editor.php';
+    require dirname(__DIR__) . '/app/views/page/page-editor.php';
     exit();
 }
 if ($path === '/admin/upload') {
-    require dirname(__DIR__) . '/app/views/image-upload.php';
+    require dirname(__DIR__) . '/app/views/partials/image-upload.php';
     exit();
 }
 if ($path === '/media') {
-    require dirname(__DIR__) . '/app/views/media.php';
+    require dirname(__DIR__) . '/app/views/partials/media.php';
     exit();
 }
 if (preg_match('#^/p/([a-z0-9][a-z0-9-]{1,78})$#', $path, $customMatch) === 1) {
     $pageKey = 'custom-' . $customMatch[1];
     if (array_key_exists($pageKey, namyu_editable_pages())) {
-        require dirname(__DIR__) . '/app/views/editable-public.php';
+        require dirname(__DIR__) . '/app/views/page/editable-public.php';
         exit();
     }
 }
 if ($path !== '/') {
     http_response_code(404);
-    require dirname(__DIR__) . '/app/views/not-found.php';
+    require dirname(__DIR__) . '/app/views/partials/not-found.php';
     exit();
 }
 $pageKey = 'intro';
-require dirname(__DIR__) . '/app/views/editable-public.php';
+require dirname(__DIR__) . '/app/views/page/editable-public.php';

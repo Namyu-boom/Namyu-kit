@@ -416,6 +416,10 @@ function namyu_character_fields(): array
 {
     return namyu_site_config()['characters']['fields'] ?? [];
 }
+function namyu_character_stats(): array
+{
+    return namyu_site_config()['characters']['stats'] ?? [];
+}
 function namyu_character_field_values(int $id): array
 {
     $stmt = namyu_db()->prepare('SELECT field_key,value_text FROM character_field_values WHERE character_id=?');
@@ -446,6 +450,17 @@ function namyu_validate_character_fields(array $input, ?int $id): ?array
             return null;
         }
         $values[$key] = $value;
+    }
+    foreach (namyu_character_stats() as $stat) {
+        $key = (string) ($stat['key'] ?? '');
+        if ($key === '') {
+            continue;
+        }
+        $min = (float) ($stat['min'] ?? 0);
+        $max = max($min + 1, (float) ($stat['max'] ?? 100));
+        $raw = $input['stats'][$key] ?? '';
+        $value = is_numeric($raw) ? max($min, min($max, (float) $raw)) : $min;
+        $values[$key] = (string) $value;
     }
     return $values;
 }
