@@ -1,9 +1,35 @@
 .weather-overlay{position:absolute;z-index:0;inset:0;overflow:hidden;pointer-events:none;opacity:var(--weather-opacity,.55);background:transparent!important}
+.rain-layer{position:absolute;inset:0;pointer-events:none}
+.rain-front{z-index:2}
+.rain-back{z-index:1;opacity:.45}
+.rain-drop{position:absolute;bottom:100%;width:15px;height:120px;pointer-events:none;animation:namyu-rain-drop calc(var(--rain-duration,.6s)*var(--drop-rate,1)) var(--drop-delay,0s) linear infinite}
+.rain-stem{width:1px;height:60px;margin-left:7px;background:linear-gradient(to bottom,transparent,rgba(160,180,210,.75));animation:namyu-rain-stem calc(var(--rain-duration,.6s)*var(--drop-rate,1)) var(--drop-delay,0s) linear infinite}
+.rain-splat{display:none;width:15px;height:10px;border-top:2px dotted rgba(160,180,210,.65);border-radius:50%;opacity:0;transform:scale(0);animation:namyu-rain-splat calc(var(--rain-duration,.6s)*var(--drop-rate,1)) var(--drop-delay,0s) linear infinite}
+.has-splat .rain-splat{display:block}
+@keyframes namyu-rain-drop{
+    0%{transform:translateY(0)}
+    100%{transform:translateY(var(--weather-travel,1200px))}
+}
+@keyframes namyu-rain-stem{
+    0%,65%{opacity:1}
+    75%,100%{opacity:0}
+}
+@keyframes namyu-rain-splat{
+    0%,75%{opacity:0;transform:scale(0)}
+    85%{opacity:.8;transform:scale(.6)}
+    100%{opacity:0;transform:scale(1.5)}
+}
 .weather-rain i{position:absolute;top:-60px;left:var(--x);width:1px;height:var(--length);background:linear-gradient(transparent,#abc2e9);transform:rotate(8deg);animation:namyu-rain var(--rain-duration) var(--delay) linear infinite}
-@keyframes namyu-rain{to{transform:translate(var(--drift,-10%),var(--weather-travel,1200px)) rotate(8deg)}}
+@keyframes namyu-rain{
+    to{transform:translate(var(--drift,-10%),var(--weather-travel,1200px)) rotate(8deg)}
+}
 .weather-snow{top:-600px;bottom:0}
 .weather-snow i{position:absolute;inset:0;background-size:600px 600px;animation:namyu-snow var(--snow-duration) linear infinite}
 .weather-snow i:nth-child(2){margin-left:-200px;opacity:.65;filter:blur(1.5px);animation-duration:var(--snow-duration-2);animation-direction:reverse}
 .weather-snow i:nth-child(3){margin-left:-300px;opacity:.4;filter:blur(3px);animation-duration:var(--snow-duration-3);animation-direction:reverse}
-@keyframes namyu-snow{to{transform:translateY(600px)}}
-@media(prefers-reduced-motion:reduce){.weather-overlay i{animation-play-state:paused!important}}
+@keyframes namyu-snow{
+    to{transform:translateY(600px)}
+}
+@media (prefers-reduced-motion:reduce){
+    .weather-overlay i,.rain-drop,.rain-stem,.rain-splat{animation-play-state:paused!important}
+}

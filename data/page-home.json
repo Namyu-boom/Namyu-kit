@@ -2,15 +2,277 @@
   "version": 1,
   "pageKey": "home",
   "mode": "free",
-  "canvas": {"width": 1920, "height": 1180, "background": "#f0e9f5", "overflow": "hidden", "effect": "none"},
+  "canvas": {
+    "width": 1920,
+    "height": 1080,
+    "background": "#f0e9f5",
+    "overflow": "hidden",
+    "effect": "none"
+  },
   "blocks": [
-    {"id":"observation-label","type":"text","content":"NAMYU COMMUNITY","link":"","source":"","effect":{"name":"none","duration":700,"delay":0,"distance":0,"iteration":"once"},"hover":{"name":"none","duration":220,"distance":0,"color":"#403747","background":"#ffffff"},"x":96,"y":74,"width":720,"height":44,"zIndex":5,"style":{"fontSize":15,"fontFamily":"ui","color":"#786d7e","background":"transparent","borderRadius":0}},
-    {"id":"site-title","type":"text","content":"커뮤니티 홈페이지","link":"","source":"","effect":{"name":"none","duration":700,"delay":0,"distance":0,"iteration":"once"},"hover":{"name":"none","duration":220,"distance":0,"color":"#403747","background":"#ffffff"},"x":96,"y":160,"width":720,"height":250,"zIndex":5,"style":{"fontSize":68,"fontFamily":"score","color":"#403747","background":"transparent","borderRadius":0}},
-    {"id":"site-summary","type":"text","content":"공지사항을 확인하고 캐릭터와 세계관 정보를 이용할 수 있습니다.","link":"/guide","source":"","effect":{"name":"none","duration":700,"delay":0,"distance":0,"iteration":"once"},"hover":{"name":"none","duration":220,"distance":0,"color":"#403747","background":"#ffffff"},"x":104,"y":435,"width":600,"height":118,"zIndex":5,"style":{"fontSize":19,"fontFamily":"kopub","color":"#5f4d69","background":"transparent","borderRadius":0}},
-    {"id":"hero-orbit","type":"card","content":"사이트 안내\n\n게시판, 캐릭터, 세계관, 탐색 메뉴를 이용할 수 있습니다.","link":"/guide","source":"","effect":{"name":"none","duration":700,"delay":0,"distance":0,"iteration":"once"},"hover":{"name":"none","duration":220,"distance":0,"color":"#403747","background":"#ffffff"},"x":970,"y":126,"width":650,"height":650,"zIndex":2,"style":{"fontSize":30,"fontFamily":"display","color":"#403747","background":"#ffffff","borderRadius":24}},
-    {"id":"system-status","type":"text","content":"세계관 문서 보기 →","link":"/world","source":"","effect":{"name":"none","duration":700,"delay":0,"distance":0,"iteration":"once"},"hover":{"name":"none","duration":220,"distance":0,"color":"#403747","background":"#ffffff"},"x":1370,"y":700,"width":430,"height":105,"zIndex":6,"style":{"fontSize":16,"fontFamily":"ui","color":"#5f4d69","background":"#ffffff","borderRadius":0}},
-    {"id":"notice","type":"board","content":"공지사항\n\n이용 규칙 안내\n캐릭터 신청 안내\n기능 업데이트 안내","link":"/board/notice","source":"","effect":{"name":"none","duration":700,"delay":0,"distance":0,"iteration":"once"},"hover":{"name":"none","duration":220,"distance":0,"color":"#403747","background":"#ffffff"},"x":96,"y":720,"width":570,"height":300,"zIndex":5,"style":{"fontSize":18,"fontFamily":"kopub","color":"#403747","background":"#ffffff","borderRadius":0}},
-    {"id":"quick-menu","type":"card","content":"메뉴\n\n탐색 · 낚시 · 상점 · 채팅\n캐릭터 · 게시판 · 세계관","link":"/explore","source":"","effect":{"name":"none","duration":700,"delay":0,"distance":0,"iteration":"once"},"hover":{"name":"none","duration":220,"distance":0,"color":"#403747","background":"#ffffff"},"x":700,"y":820,"width":560,"height":260,"zIndex":5,"style":{"fontSize":20,"fontFamily":"ui","color":"#403747","background":"#ffffff","borderRadius":0}},
-    {"id":"my-character","type":"profile","content":"내 캐릭터\n로그인하면 대표 캐릭터가 표시됩니다.\n마이페이지 →","link":"/mypage","source":"","effect":{"name":"none","duration":700,"delay":0,"distance":0,"iteration":"once"},"hover":{"name":"none","duration":220,"distance":0,"color":"#403747","background":"#ffffff"},"x":1300,"y":850,"width":500,"height":250,"zIndex":5,"style":{"fontSize":18,"fontFamily":"kopub","color":"#403747","background":"#ffffff","borderRadius":0}}
+    {
+      "id": "observation-label",
+      "type": "text",
+      "content": "NAMYU COMMUNITY",
+      "link": "",
+      "source": "",
+      "effect": {
+        "name": "none",
+        "duration": 700,
+        "delay": 0,
+        "distance": 0,
+        "iteration": "once"
+      },
+      "hover": {
+        "name": "none",
+        "duration": 220,
+        "distance": 0,
+        "color": "#403747",
+        "background": "#ffffff"
+      },
+      "x": 96,
+      "y": 74,
+      "width": 720,
+      "height": 44,
+      "zIndex": 5,
+      "style": {
+        "fontSize": 15,
+        "fontFamily": "ui",
+        "color": "#786d7e",
+        "background": "transparent",
+        "borderRadius": 0
+      }
+    },
+    {
+      "id": "site-title",
+      "type": "text",
+      "content": "커뮤니티 홈페이지",
+      "link": "",
+      "source": "",
+      "effect": {
+        "name": "none",
+        "duration": 700,
+        "delay": 0,
+        "distance": 0,
+        "iteration": "once"
+      },
+      "hover": {
+        "name": "none",
+        "duration": 220,
+        "distance": 0,
+        "color": "#403747",
+        "background": "#ffffff"
+      },
+      "x": 96,
+      "y": 150,
+      "width": 760,
+      "height": 220,
+      "zIndex": 5,
+      "style": {
+        "fontSize": 68,
+        "fontFamily": "score",
+        "color": "#403747",
+        "background": "transparent",
+        "borderRadius": 0
+      }
+    },
+    {
+      "id": "site-summary",
+      "type": "text",
+      "content": "공지사항을 확인하고 캐릭터와 세계관 정보를 이용할 수 있습니다.",
+      "link": "/guide",
+      "source": "",
+      "effect": {
+        "name": "none",
+        "duration": 700,
+        "delay": 0,
+        "distance": 0,
+        "iteration": "once"
+      },
+      "hover": {
+        "name": "none",
+        "duration": 220,
+        "distance": 0,
+        "color": "#403747",
+        "background": "#ffffff"
+      },
+      "x": 104,
+      "y": 400,
+      "width": 680,
+      "height": 140,
+      "zIndex": 5,
+      "style": {
+        "fontSize": 19,
+        "fontFamily": "kopub",
+        "color": "#5f4d69",
+        "background": "transparent",
+        "borderRadius": 0
+      }
+    },
+    {
+      "id": "hero-orbit",
+      "type": "card",
+      "content": "사이트 안내\n\n게시판, 캐릭터, 세계관, 탐색 메뉴를 이용할 수 있습니다.",
+      "link": "/guide",
+      "source": "",
+      "effect": {
+        "name": "none",
+        "duration": 700,
+        "delay": 0,
+        "distance": 0,
+        "iteration": "once"
+      },
+      "hover": {
+        "name": "none",
+        "duration": 220,
+        "distance": 0,
+        "color": "#403747",
+        "background": "#ffffff"
+      },
+      "x": 920,
+      "y": 100,
+      "width": 880,
+      "height": 630,
+      "zIndex": 2,
+      "style": {
+        "fontSize": 30,
+        "fontFamily": "display",
+        "color": "#403747",
+        "background": "#ffffff",
+        "borderRadius": 24
+      }
+    },
+    {
+      "id": "system-status",
+      "type": "text",
+      "content": "세계관 문서 보기 →",
+      "link": "/world",
+      "source": "",
+      "effect": {
+        "name": "none",
+        "duration": 700,
+        "delay": 0,
+        "distance": 0,
+        "iteration": "once"
+      },
+      "hover": {
+        "name": "none",
+        "duration": 220,
+        "distance": 0,
+        "color": "#403747",
+        "background": "#ffffff"
+      },
+      "x": 96,
+      "y": 570,
+      "width": 680,
+      "height": 90,
+      "zIndex": 6,
+      "style": {
+        "fontSize": 16,
+        "fontFamily": "ui",
+        "color": "#5f4d69",
+        "background": "#ffffff",
+        "borderRadius": 0
+      }
+    },
+    {
+      "id": "notice",
+      "type": "board",
+      "content": "공지사항\n\n이용 규칙 안내\n캐릭터 신청 안내\n기능 업데이트 안내",
+      "link": "/board/notice",
+      "source": "",
+      "effect": {
+        "name": "none",
+        "duration": 700,
+        "delay": 0,
+        "distance": 0,
+        "iteration": "once"
+      },
+      "hover": {
+        "name": "none",
+        "duration": 220,
+        "distance": 0,
+        "color": "#403747",
+        "background": "#ffffff"
+      },
+      "x": 96,
+      "y": 750,
+      "width": 570,
+      "height": 286,
+      "zIndex": 5,
+      "style": {
+        "fontSize": 18,
+        "fontFamily": "kopub",
+        "color": "#403747",
+        "background": "#ffffff",
+        "borderRadius": 16
+      }
+    },
+    {
+      "id": "quick-menu",
+      "type": "card",
+      "content": "메뉴\n\n탐색 · 낚시 · 상점 · 채팅\n캐릭터 · 게시판 · 세계관",
+      "link": "/explore",
+      "source": "",
+      "effect": {
+        "name": "none",
+        "duration": 700,
+        "delay": 0,
+        "distance": 0,
+        "iteration": "once"
+      },
+      "hover": {
+        "name": "none",
+        "duration": 220,
+        "distance": 0,
+        "color": "#403747",
+        "background": "#ffffff"
+      },
+      "x": 706,
+      "y": 750,
+      "width": 570,
+      "height": 286,
+      "zIndex": 5,
+      "style": {
+        "fontSize": 20,
+        "fontFamily": "ui",
+        "color": "#403747",
+        "background": "#ffffff",
+        "borderRadius": 16
+      }
+    },
+    {
+      "id": "my-character",
+      "type": "profile",
+      "content": "내 캐릭터\n로그인하면 대표 캐릭터가 표시됩니다.\n마이페이지 →",
+      "link": "/mypage",
+      "source": "",
+      "effect": {
+        "name": "none",
+        "duration": 700,
+        "delay": 0,
+        "distance": 0,
+        "iteration": "once"
+      },
+      "hover": {
+        "name": "none",
+        "duration": 220,
+        "distance": 0,
+        "color": "#403747",
+        "background": "#ffffff"
+      },
+      "x": 1316,
+      "y": 750,
+      "width": 484,
+      "height": 286,
+      "zIndex": 5,
+      "style": {
+        "fontSize": 18,
+        "fontFamily": "kopub",
+        "color": "#403747",
+        "background": "#ffffff",
+        "borderRadius": 16
+      }
+    }
   ]
 }

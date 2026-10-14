@@ -1,0 +1,148 @@
+<?php
+declare(strict_types=1);
+require '/var/www/app/bootstrap.php';
+function check(bool $condition,string $message): void {if(!$condition)throw new RuntimeException($message);}
+$config=namyu_db_config();
+$root=new PDO('mysql:host='.$config['host'].';port='.$config['port'].';charset=utf8mb4','root',getenv('NAMYU_REVIEW_ROOT_PASSWORD'),[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+$name='namyu_review_'.bin2hex(random_bytes(6));$created=false;
+try{
+    check(preg_match('/^namyu_review_[a-f0-9]{12}$/',$name)===1,'Invalid review database');
+    $root->exec('CREATE DATABASE `'.$name.'` CHARACTER SET utf8mb4');$created=true;
+    putenv('NAMYU_DB_NAME='.$name);putenv('NAMYU_DB_USER=root');putenv('NAMYU_DB_PASSWORD='.getenv('NAMYU_REVIEW_ROOT_PASSWORD'));
+    namyu_migrate();$db=namyu_db();
+    $db->prepare("INSERT INTO users (username,email,display_name,password_hash,role,active) VALUES ('review_owner','review_owner@example.test','Review',?,'owner',1)")->execute([password_hash('review-only-password',PASSWORD_DEFAULT)]);
+    $owner=(int)$db->lastInsertId();$_SESSION=['user_id'=>$owner];
+    $site=namyu_site_config();
+    $defaultSite=require '/var/www/app/config/site.php';check($defaultSite['header']['menu']===[],'New site starts with mandatory menus');
+    $site['characters']=['growthEnabled'=>false,'fields'=>[['key'=>'field_review','label'=>'Review number','type'=>'number','required'=>true]]];
+    check(namyu_save_site_config($site),'Character settings save failed');
+    check(namyu_save_character(['name'=>'Missing','profile'=>'Profile'],null,true)===null,'Missing custom required field accepted');
+    check(namyu_save_character(['name'=>'Invalid','profile'=>'Profile','fields'=>['field_review'=>'abc']],null,true)===null,'Invalid custom number accepted');
+    $customCharacter=namyu_save_character(['name'=>'Custom','profile'=>'Profile','growthStage'=>'Adult','status'=>'approved','fields'=>['field_review'=>'42']],null,true);
+    check($customCharacter!==null,'Custom character save failed');
+    check(namyu_character_field_values($customCharacter)['field_review']==='42','Custom value not saved');
+    check(namyu_character($customCharacter,true)['growthStage']==='','Disabled growth stage accepted');
+    check(namyu_current_character()['id']===$customCharacter,'Current character not associated with owner');
+    $site['characters']['growthEnabled']=true;namyu_save_site_config($site);
+    check(namyu_save_character(['name'=>'Custom','profile'=>'Profile','growthStage'=>'Adult','fields'=>['field_review'=>'43']],$customCharacter,true)===$customCharacter,'Custom character update failed');
+    check(namyu_character($customCharacter,true)['growthStage']==='Adult','Enabled growth stage missing');
+    $site['characters']['growthEnabled']=false;namyu_save_site_config($site);
+    check(namyu_save_character(['name'=>'Custom','profile'=>'Profile','growthStage'=>'Injected','fields'=>['field_review'=>'44']],$customCharacter,true)===$customCharacter,'Disabled growth update failed');
+    check(namyu_character($customCharacter,true)['growthStage']==='Adult','Disabled growth overwrote stored stage');
+    $site['characters']['fields']=[];namyu_save_site_config($site);
+    check(namyu_save_character(['name'=>'After removal','profile'=>'Profile'],null,true)!==null,'Removed custom required field still required');
+    $site['header']['commonEnabled']=false;
+    check(!namyu_common_elements_enabled($site,'home','/home'),'Global common visibility ignored');
+    $site['header']['commonEnabled']=true;$site['header']['hiddenCommonRoutes']=['/shop'];
+    check(!namyu_common_elements_enabled($site,'shop','/shop'),'Route common visibility ignored');
+    check(namyu_common_elements_enabled($site,'home','/home'),'Common visibility applied to wrong route');
+    $site['header']['hiddenCommonRoutes']=[];namyu_save_site_config($site);
+    $revision=namyu_menu_revision($site['header']['menu']??[]);
+    $menu=[['id'=>'review-menu','parentId'=>'','label'=>'Review','href'=>'/characters','visibility'=>'all','feature'=>'character','templateKey'=>'character-list','templatePageKey'=>'']];
+    $result=namyu_save_menu_configuration($menu,[['review-menu','Review','character-list','applied']],[],$revision);
+    check($result['ok'],'Atomic menu save failed');
+    $stored=namyu_menu_templates()['review-menu'];check($stored['status']==='applied','Template status missing');
+    check(namyu_menu_template_for_path('/characters',namyu_site_config())===$stored['pageKey'],'Applied route mismatch');
+    $before=namyu_site_config();
+    $stale=namyu_save_menu_configuration($menu,[],[],$revision);check(!$stale['ok'],'Stale menu save accepted');
+    check(namyu_site_config()===$before,'Conflict changed site');
+    $menu[0]['id']='rollback-menu';
+    $failed=namyu_save_menu_configuration($menu,[['rollback-menu','Review','character-list','applied'],['bad-menu','Bad','missing-template','draft']],[],namyu_menu_revision($before['header']['menu']));
+    check(!$failed['ok'],'Invalid template accepted');check(!isset(namyu_menu_templates()['rollback-menu']),'Partial template was committed');check(namyu_site_config()===$before,'Partial site was committed');
+    $deep=[];for($i=0;$i<8;$i++)$deep[]=['id'=>'depth-'.$i,'parentId'=>$i?'depth-'.($i-1):'','label'=>'Depth','href'=>'/home'];
+    check(!namyu_save_menu_configuration($deep,[],[],namyu_menu_revision($before['header']['menu']))['ok'],'Excessive menu depth accepted');
+    $outOfOrder=[['id'=>'child','parentId'=>'parent','label'=>'Child','href'=>'/characters'],['id'=>'parent','parentId'=>'','label'=>'Parent','href'=>'/home']];
+    $html=namyu_public_menu_html($outOfOrder);check(str_contains($html,'Child')&&str_contains($html,'Parent'),'Child-first menu was lost');
+    $outOfOrder[1]['parentId']='child';check(namyu_public_menu_html($outOfOrder)==='<ul></ul>','Menu cycle rendered');
+    $_GET=['page'=>'common-header'];$nav=namyu_admin_global_nav_html('/admin/pages');
+    check(preg_match_all('/aria-current="page"/',$nav)===2,'Navigation active state count incorrect');
+    check(preg_match('/href="\/admin\/pages\/\?page=common-header" class="active"/',$nav)===1,'Common editor not active');
+    $_SERVER['REQUEST_METHOD']='GET';$styleNonce='review-nonce';
+    ob_start();require '/var/www/app/views/page-editor.php';$editor=(string)ob_get_clean();
+    check(str_contains($editor,'data-page-key="common-header"'),'Editor loaded wrong document');check(!str_contains($editor,'onchange='),'CSP inline editor event returned');
+    $item=namyu_save_item(['slug'=>'review-item','name'=>'Item','price'=>60,'status'=>'published']);check($item!==null,'Item fixture failed');
+    check(namyu_buy_item($owner,$item,1),'First purchase failed');check(!namyu_buy_item($owner,$item,1),'Insufficient balance purchase accepted');check(namyu_wallet($owner)===40,'Incorrect wallet balance');
+    check(!namyu_buy_item($owner,$item,100),'Invalid quantity accepted');
+    $region=namyu_save_explore_region(['slug'=>'review-region','name'=>'Region','rewardItemId'=>$item,'rewardQuantity'=>1,'status'=>'published']);
+    check($region!==null&&namyu_run_explore($owner,$region),'Explore fixture failed');check(!namyu_run_explore($owner,$region),'Explore cooldown failed');
+    $spot=namyu_save_fishing_spot(['slug'=>'review-spot','name'=>'Spot','status'=>'published']);check($spot!==null,'Fishing spot fixture failed');
+    check(namyu_save_fish(['spotId'=>$spot,'itemId'=>$item,'name'=>'Fish','probability'=>100,'status'=>'published'])!==null,'Fish fixture failed');
+    check(namyu_run_fishing($owner,0)===null,'Zero spot accepted');check(namyu_run_fishing($owner,$spot)!==null,'Fishing failed');check(namyu_run_fishing($owner,$spot)===null,'Fishing cooldown failed');
+    $room=namyu_create_chat_room(['title'=>'Review','memberIds'=>$owner.','.$owner],$owner);check($room!==null,'Room creation failed');
+    $insert=$db->prepare('INSERT INTO chat_messages (room_id,user_id,body) VALUES (?,?,?)');for($i=1;$i<=201;$i++)$insert->execute([$room,$owner,'Message '.$i]);
+    $messages=namyu_chat_messages($room);check(count($messages)===200,'Chat limit incorrect');check($messages[0]['body']==='Message 2'&&$messages[199]['body']==='Message 201','Latest chat window incorrect');
+    check(namyu_send_chat_message($room,999999,'Unauthorized')===null,'Unauthorized chat send accepted');
+    check(!namyu_report_chat_message((int)$messages[0]['id'],$owner,''),'Empty report accepted');
+    $noticeBoard=namyu_board_by_slug('notice');$post=namyu_save_board_post((int)$noticeBoard['id'],['title'=>'Review-visible-post','content'=>'Body','status'=>'published']);
+    check($post!==null&&in_array($post,array_column(namyu_public_board_posts((int)$noticeBoard['id']),'id')),'Published post missing from list');
+    $furnitureCategory=null;foreach(namyu_item_categories() as $category)if($category['kind']==='furniture')$furnitureCategory=(int)$category['id'];
+    $furniture=namyu_save_item(['name'=>'Review furniture','categoryId'=>$furnitureCategory,'status'=>'published']);check($furniture!==null,'Furniture creation failed');
+    namyu_add_inventory($owner,$furniture,1);
+    $character=namyu_save_character(['name'=>'Review character','profile'=>'Profile','status'=>'approved'],null,true);check($character!==null,'Character fixture failed');
+    check(namyu_assign_room($character,'Review room'),'Room assignment failed');
+    $layout=[['itemId'=>$furniture,'x'=>30,'y'=>40]];check(namyu_save_room_layout($character,$owner,$layout),'Furniture placement failed');
+    check(!namyu_save_room_layout($character,$owner,[$layout[0],$layout[0]]),'Excess furniture accepted');
+    check(!namyu_save_room_layout($character,999999,$layout),'Non-owner room save accepted');
+    $otherCharacter=namyu_save_character(['name'=>'Other character','profile'=>'Profile','status'=>'approved'],null,true);check(namyu_assign_room($otherCharacter,'Other room'),'Second room failed');
+    check(!namyu_save_room_layout($otherCharacter,$owner,$layout),'Same furniture reused across rooms');
+    check(namyu_save_room_layout($character,$owner,[]),'Furniture return failed');check(namyu_save_room_layout($otherCharacter,$owner,$layout),'Returned furniture unavailable');
+    check(!namyu_delete_item_category($furnitureCategory),'Used category deleted');
+    check(!namyu_delete_item($furniture),'Owned furniture deleted');
+    check(namyu_save_item_category(['name'=>'Furniture changed','kind'=>'general'],$furnitureCategory)===null,'Placed furniture category downgraded');
+    $process=proc_open([PHP_BINARY,'-S','127.0.0.1:18973','-t','/var/www/html'],[0=>['pipe','r'],1=>['file','/dev/null','a'],2=>['file','/dev/null','a']],$pipes);
+    $cookieFile=tempnam(sys_get_temp_dir(),'namyu-review-');
+    $request=static function(string $route,?array $body=null) use($cookieFile):string{
+        $curl=curl_init('http://127.0.0.1:18973'.$route);curl_setopt_array($curl,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_COOKIEJAR=>$cookieFile,CURLOPT_COOKIEFILE=>$cookieFile,CURLOPT_FOLLOWLOCATION=>true,CURLOPT_TIMEOUT=>10]);if($body!==null){curl_setopt($curl,CURLOPT_POST,true);curl_setopt($curl,CURLOPT_POSTFIELDS,http_build_query($body));}$html=curl_exec($curl);$status=curl_getinfo($curl,CURLINFO_RESPONSE_CODE);$error=curl_error($curl);curl_close($curl);if($html===false||$status!==200)throw new RuntimeException('HTTP '.$route.' '.$status.' '.$error);check(!preg_match('/(Fatal error|Parse error|Warning:)/',$html),'Runtime error '.$route);return $html;
+    };
+    try{
+        usleep(400000);$login=$request('/admin');preg_match('/name="csrf_token" value="([^"]+)"/',$login,$token);check(isset($token[1]),'Login token missing');
+        $admin=$request('/admin',['action'=>'login','csrf_token'=>$token[1],'identifier'=>'review_owner','password'=>'review-only-password']);check(str_contains($admin,'admin-global-nav'),'HTTP admin authentication failed');
+        foreach(['/admin/items','/admin/characters','/admin/world','/admin/explore','/admin/fishing','/admin/members','/admin/boards','/admin/item-categories','/admin/rooms'] as $route){$html=$request($route);check(!preg_match('/<input[^>]+name="(?:name|title|profile)"/',$html),'List contains creation form '.$route);}
+        foreach(['/admin/items?new=1','/admin/characters?new=1','/admin/world?new=1','/admin/explore?new=1','/admin/fishing?new=spot','/admin/boards?new=1','/admin/item-categories?new=1','/admin/members?create=1'] as $route){$html=$request($route);check(str_contains($html,'<form'),'Form missing '.$route);check(!str_contains($html,'name="slug"'),'Address field remains '.$route);}
+        $public=$request('/board/notice?q=Review-visible-post');check(str_contains($public,'Review-visible-post'),'HTTP post missing: '.substr(strip_tags($public),0,800));
+        $write=$request('/board/notice?mode=write');preg_match('/name="csrf_token" value="([^"]+)"/',$write,$postToken);check(isset($postToken[1]),'Post CSRF missing');
+        $detail=$request('/board/notice?mode=write',['action'=>'save-post','csrf_token'=>$postToken[1],'title'=>'HTTP-written-post','content'=>'HTTP body']);check(str_contains($detail,'HTTP-written-post'),'HTTP post detail missing');check(str_contains($request('/board/notice?q=HTTP-written-post'),'HTTP-written-post'),'HTTP-created post not listed');
+        $itemForm=$request('/admin/items?new=1');preg_match('/name="csrf_token" value="([^"]+)"/',$itemForm,$itemToken);$itemDetail=$request('/admin/items?new=1',['csrf_token'=>$itemToken[1],'name'=>'HTTP item','categoryId'=>$furnitureCategory,'price'=>10,'status'=>'published']);check(str_contains($itemDetail,'HTTP item'),'Address-free HTTP item save failed');
+        $commonMenu=null;foreach(['/home','/characters','/world','/explore','/fishing','/shop','/inventory','/chat','/mypage','/myroom?character='.$character] as $route){$html=$request($route);check(substr_count($html,'<header class="custom-published-header')===1,'Common layer count '.$route);check(!str_contains($html,'<header class="published-header"'),'Hardcoded header remains '.$route);preg_match('/<header class="custom-published-header[^>]*>([\s\S]*?)<\/header>/',$html,$header);check(isset($header[1]),'Common menu missing '.$route);if($commonMenu===null)$commonMenu=$header[1];check($header[1]===$commonMenu,'Common menu changed '.$route);}
+        $commonSettings=$request('/admin/common-elements');
+        check(str_contains($commonSettings,'cms-admin.css'),'CMS admin stylesheet missing');
+        check(str_contains($commonSettings,'fonts.googleapis.com/css2'),'Google Fonts stylesheet missing');
+        $validatedTypography=namyu_validate_page_document(['mode'=>'flow','canvas'=>['width'=>1920,'height'=>1080],'blocks'=>[['id'=>'typography-review','type'=>'text','content'=>"한글 자동 줄바꿈 테스트\n두 번째 줄",'x'=>100,'y'=>100,'width'=>300,'height'=>200,'style'=>['fontSize'=>24,'lineHeight'=>36,'fontFamily'=>'noto-sans']]]],'guide');
+        check($validatedTypography['mode']==='free','Template remains in fixed flow mode');
+        check($validatedTypography['blocks'][0]['style']['lineHeight']===36.0,'Line height was not preserved');
+        check($validatedTypography['blocks'][0]['style']['fontFamily']==='noto-sans','Google font selection lost');
+        check(namyu_save_page_document('guide',$validatedTypography),'Typography fixture save failed');
+        $guide=$request('/guide');
+        check(str_contains($guide,'line-height:1.875cqw'),'Public line height does not match canvas scale');
+        $guideEditor=$request('/admin/pages/?page=guide');
+        if (getenv('NAMYU_REVIEW_EXPORT_UI')==='true') {
+            file_put_contents(namyu_data_path('review-cms-preview.json'),json_encode(['common'=>$commonSettings,'menus'=>$request('/admin/menus'),'editor'=>$guideEditor,'guide'=>$guide,'fields'=>$request('/admin/character-fields'),'items'=>$request('/admin/items'),'item-form'=>$request('/admin/items?new=1'),'categories'=>$request('/admin/item-categories'),'category-form'=>$request('/admin/item-categories?new=1'),'characters'=>$request('/admin/characters'),'character-form'=>$request('/admin/characters?new=1'),'boards'=>$request('/admin/boards'),'world'=>$request('/admin/world'),'explore'=>$request('/admin/explore'),'fishing'=>$request('/admin/fishing'),'members'=>$request('/admin/members'),'rooms'=>$request('/admin/rooms'),'templates'=>$request('/admin/templates'),'revisions'=>$request('/admin/page-revisions?page=guide'),'status'=>$request('/admin/status'),'backup'=>$request('/admin/backup')],JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES));
+        }
+        check(substr_count($request('/admin/character-fields'),'<body')===1,'Character settings nested another administrator page');
+        $fieldSettings=$request('/admin/character-fields');
+        check(str_contains($fieldSettings,'name="growth_enabled"'),'Growth setting UI missing');
+        $fieldForm=$request('/admin/character-fields?new=1');
+        preg_match('/name="csrf_token" value="([^"]+)"/',$fieldForm,$fieldToken);
+        check(isset($fieldToken[1]),'Character field CSRF missing');
+        $fieldSaved=$request('/admin/character-fields?new=1',['action'=>'save','csrf_token'=>$fieldToken[1],'label'=>'HTTP custom field','type'=>'textarea','required'=>'on']);
+        check(str_contains($fieldSaved,'HTTP custom field'),'Custom field HTTP save failed');
+        $application=$request('/characters?mode=apply');
+        check(str_contains($application,'HTTP custom field'),'Custom field missing from public application');
+        check(str_contains($application,'enctype="multipart/form-data"'),'Character attachment enctype missing');
+        check(str_contains($application,'type="file" name="image"'),'Character image attachment missing');
+        check(!str_contains($application,'name="growthStage"'),'Disabled growth field still visible');
+        check(!str_contains($application,'이미지 경로'),'Character image path input remains');
+        check(str_contains($application,'image-upload-preview.js'),'Attachment preview script missing');
+        $menuSettings=$request('/admin/menus');preg_match('/name="csrf_token" value="([^"]+)"/',$menuSettings,$emptyMenuToken);
+        $freshMenuSite=namyu_site_config();
+        $emptySaved=$request('/admin/menus',['csrf_token'=>$emptyMenuToken[1],'menu_revision'=>namyu_menu_revision($freshMenuSite['header']['menu']??[])]);
+        check(namyu_site_config()['header']['menu']===[],'Saving zero menus was rejected');
+        check(!str_contains($emptySaved,'필요한 만큼 추가'),'Removed menu guidance returned');
+        check(!str_contains($emptySaved,'전체 메뉴 저장'),'Menu save button was not simplified');
+        check(namyu_assign_room($otherCharacter,'Other room',false),'Room disable failed');check(namyu_room_furniture($otherCharacter)===[],'Disabled room kept furniture reserved');
+        echo "Authenticated HTTP tests passed: separated admin screens, no address fields, published posts, fixed common layer, myroom\n";
+    }finally{proc_terminate($process);proc_close($process);unlink($cookieFile);}
+    echo "Runtime integration tests passed: atomic menus, rollback, conflict, depth, menu rendering, editor, purchases, rewards, chat\n";
+}finally{
+    if($created)$root->exec('DROP DATABASE `'.$name.'`');
+}

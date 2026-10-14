@@ -37,12 +37,7 @@ return [
             'sticky' => false,
             'shadow' => false,
         ],
-        'menu' => [
-            ['label' => '안내', 'href' => '/guide'],
-            ['label' => '게시판', 'href' => '/board/notice'],
-            ['label' => '캐릭터', 'href' => '/characters'],
-            ['label' => '탐색', 'href' => '/explore'],
-        ],
+        'menu' => [],
     ],
     'theme' => [
         'background' => '#f0e9f5',

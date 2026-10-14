@@ -1,44 +1,239 @@
 <?php
 declare(strict_types=1);
-$error='';$success=($_GET['saved']??'')==='1';
-if($_SERVER['REQUEST_METHOD']==='POST'){
-    if(!namyu_verify_csrf()){$error='요청이 만료되었습니다. 다시 시도해 주세요.';}
-    elseif(($_POST['action']??'')==='login'){
-        $user=namyu_authenticate_user((string)($_POST['identifier']??''),(string)($_POST['password']??''));
-        if($user!==null&&in_array((string)($user['role']??'member'),['admin','owner'],true)){namyu_login_user($user,($_POST['remember']??'')==='1');namyu_redirect('/admin');}
-        $error='관리자 권한이 있는 계정 정보를 확인해 주세요.';
-    }elseif(($_POST['action']??'')==='logout'){namyu_logout_user();namyu_redirect('/admin');}
-    elseif(!namyu_is_admin()){http_response_code(403);$error='관리자 로그인이 필요합니다.';}
-    elseif(($_POST['action']??'')==='save-design'){
-        $next=$site;$next['name']=mb_substr(trim((string)($_POST['name']??'')),0,40);$next['description']=mb_substr(trim((string)($_POST['description']??'')),0,120);$next['notice']=mb_substr(trim((string)($_POST['notice']??'')),0,300);
-        foreach(['background','surface','text','muted','primary','primaryText','border'] as $key)$next['theme'][$key]=namyu_color($_POST[$key]??'',(string)($site['theme'][$key]??'#000000'));
-        if($next['name']===''||$next['description']==='')$error='사이트 이름과 소개 문구를 입력해 주세요.';
-        elseif(namyu_save_site_config($next)){namyu_audit('site.update','settings','site','기본 디자인 설정 변경');namyu_redirect('/admin?saved=1');}
-        else $error='설정을 저장하지 못했습니다. data 폴더 쓰기 권한을 확인해 주세요.';
+$error = '';
+$success = ($_GET['saved'] ?? '') === '1';
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!namyu_verify_csrf()) {
+        $error = '요청이 만료되었습니다. 다시 시도해 주세요.';
+    } elseif (($_POST['action'] ?? '') === 'login') {
+        $user = namyu_authenticate_user((string) ($_POST['identifier'] ?? ''), (string) ($_POST['password'] ?? ''));
+        if ($user !== null && in_array((string) ($user['role'] ?? 'member'), ['admin', 'owner'], true)) {
+            namyu_login_user($user, ($_POST['remember'] ?? '') === '1');
+            namyu_redirect('/admin');
+        }
+        $error = '관리자 권한이 있는 계정 정보를 확인해 주세요.';
+    } elseif (($_POST['action'] ?? '') === 'logout') {
+        namyu_logout_user();
+        namyu_redirect('/admin');
+    } elseif (!namyu_is_admin()) {
+        http_response_code(403);
+        $error = '관리자 로그인이 필요합니다.';
+    } elseif (($_POST['action'] ?? '') === 'save-design') {
+        $next = $site;
+        $next['name'] = mb_substr(trim((string) ($_POST['name'] ?? '')), 0, 40);
+        $next['description'] = mb_substr(trim((string) ($_POST['description'] ?? '')), 0, 120);
+        $next['notice'] = mb_substr(trim((string) ($_POST['notice'] ?? '')), 0, 300);
+        foreach (['background', 'surface', 'text', 'muted', 'primary', 'primaryText', 'border'] as $key) {
+            $next['theme'][$key] = namyu_color($_POST[$key] ?? '', (string) ($site['theme'][$key] ?? '#000000'));
+        }
+        if ($next['name'] === '' || $next['description'] === '') {
+            $error = '사이트 이름과 소개 문구를 입력해 주세요.';
+        } elseif (namyu_save_site_config($next)) {
+            namyu_audit('site.update', 'settings', 'site', '기본 디자인 설정 변경');
+            namyu_redirect('/admin?saved=1');
+        } else {
+            $error = '설정을 저장하지 못했습니다. data 폴더 쓰기 권한을 확인해 주세요.';
+        }
     }
 }
-$escape=static fn(mixed $value):string=>namyu_escape($value);
-$stats=[];$quickLogs=[];
-if(namyu_is_admin()){
-    $db=namyu_db();
-    foreach(['members'=>'SELECT COUNT(*) FROM users','posts'=>'SELECT COUNT(*) FROM posts','boards'=>'SELECT COUNT(*) FROM boards','characters'=>'SELECT COUNT(*) FROM characters','pendingCharacters'=>'SELECT COUNT(*) FROM characters WHERE status="pending"','reports'=>'SELECT COUNT(*) FROM content_reports WHERE status="open"','chatReports'=>'SELECT COUNT(*) FROM chat_reports WHERE status="open"','items'=>'SELECT COUNT(*) FROM economy_items'] as $key=>$sql){try{$stats[$key]=(int)$db->query($sql)->fetchColumn();}catch(Throwable){$stats[$key]=0;}}
-    try{$quickLogs=namyu_audit_logs(8);}catch(Throwable){$quickLogs=[];}
+$escape = static fn(mixed $value): string => namyu_escape($value);
+$stats = [];
+$quickLogs = [];
+if (namyu_is_admin()) {
+    $db = namyu_db();
+    foreach (
+        [
+            'members' => 'SELECT COUNT(*) FROM users',
+            'posts' => 'SELECT COUNT(*) FROM posts',
+            'boards' => 'SELECT COUNT(*) FROM boards',
+            'characters' => 'SELECT COUNT(*) FROM characters',
+            'pendingCharacters' => 'SELECT COUNT(*) FROM characters WHERE status="pending"',
+            'reports' => 'SELECT COUNT(*) FROM content_reports WHERE status="open"',
+            'chatReports' => 'SELECT COUNT(*) FROM chat_reports WHERE status="open"',
+            'items' => 'SELECT COUNT(*) FROM economy_items',
+        ]
+        as $key => $sql
+    ) {
+        try {
+            $stats[$key] = (int) $db->query($sql)->fetchColumn();
+        } catch (Throwable) {
+            $stats[$key] = 0;
+        }
+    }
+    try {
+        $quickLogs = namyu_audit_logs(8);
+    } catch (Throwable) {
+        $quickLogs = [];
+    }
 }
 ?>
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>관리자 · <?= $escape($site['name']??'NAMYU') ?></title><link rel="stylesheet" href="/assets/css/base.css"><link rel="stylesheet" href="/assets/css/admin.css"></head><body class="admin-page">
-<?php if(!namyu_is_admin()): ?><main class="admin-login"><a class="admin-brand" href="/">NAMYU KIT</a><form method="post"><input type="hidden" name="csrf_token" value="<?= $escape(namyu_csrf_token()) ?>"><input type="hidden" name="action" value="login"><h1>관리자 로그인</h1><p>관리자 권한이 있는 회원 계정으로 로그인해 주세요.</p><?php if($error!==''): ?><div class="admin-alert error"><?= $escape($error) ?></div><?php endif; ?><label>아이디 또는 이메일<input type="text" name="identifier" autocomplete="username" required autofocus></label><label>비밀번호<input type="password" name="password" autocomplete="current-password" required></label><label><input type="checkbox" name="remember" value="1"> 로그인 상태 유지 (30일)</label><button type="submit">로그인</button></form></main>
-<?php else: ?><div class="admin-layout"><aside><a class="admin-brand" href="/home">NAMYU KIT</a><nav><a class="active" href="/admin">대시보드</a><a href="/admin/pages">페이지</a><a href="/admin/menus">메뉴</a><a href="/admin/templates">템플릿</a><a href="/admin/boards">게시판</a><a href="/admin/members">회원</a><a href="/admin/characters">캐릭터</a><a href="/admin/status">상태·로그</a></nav><form method="post"><input type="hidden" name="csrf_token" value="<?= $escape(namyu_csrf_token()) ?>"><input type="hidden" name="action" value="logout"><button class="logout" type="submit">로그아웃</button></form></aside><main><header><div><p>ADMIN DASHBOARD</p><h1>운영 대시보드</h1><span>사이트 상태, 커뮤니티 데이터, 빠른 작업을 한 화면에서 확인합니다.</span></div><a href="/home" target="_blank" rel="noopener">홈 보기</a></header><?php if($success): ?><div class="admin-alert success">설정을 저장했습니다.</div><?php endif; ?><?php if($error!==''): ?><div class="admin-alert error"><?= $escape($error) ?></div><?php endif; ?>
-<section class="admin-dashboard">
-    <div class="dashboard-stats">
-        <a href="/admin/members"><strong><?= (int)$stats['members'] ?></strong><span>회원</span></a>
-        <a href="/admin/boards"><strong><?= (int)$stats['posts'] ?></strong><span>게시글</span></a>
-        <a href="/admin/characters"><strong><?= (int)$stats['pendingCharacters'] ?></strong><span>승인 대기 캐릭터</span></a>
-        <a href="/admin/status"><strong><?= (int)$stats['reports']+(int)$stats['chatReports'] ?></strong><span>열린 신고</span></a>
-    </div>
-    <div class="quick-actions">
-        <a href="/admin/menus">메뉴·트리 편집</a><a href="/admin/templates">기능 템플릿</a><a href="/admin/boards">게시판 생성</a><a href="/admin/items">아이템·상점</a><a href="/admin/explore">탐색 관리</a><a href="/admin/fishing">낚시 관리</a><a href="/admin/chat">채팅 관리</a><a href="/admin/backup">백업·복원</a>
-    </div>
-</section>
-<form class="settings-form" method="post"><input type="hidden" name="csrf_token" value="<?= $escape(namyu_csrf_token()) ?>"><input type="hidden" name="action" value="save-design"><section><h2>사이트 정보</h2><div class="field-grid"><label>사이트 이름<input name="name" maxlength="40" required value="<?= $escape($site['name']??'') ?>"></label><label>소개 문구<input name="description" maxlength="120" required value="<?= $escape($site['description']??'') ?>"></label><label class="full">안내 문구<textarea name="notice" maxlength="300" rows="3"><?= $escape($site['notice']??'') ?></textarea></label></div></section><section><h2>색상</h2><p>공개 화면과 관리자 보조 UI에 즉시 반영됩니다.</p><div class="color-grid"><?php foreach(['background'=>'배경','surface'=>'표면','text'=>'본문','muted'=>'보조 글자','primary'=>'강조','primaryText'=>'강조 글자','border'=>'테두리'] as $key=>$label): ?><label><span><?= $escape($label) ?></span><input type="color" name="<?= $escape($key) ?>" value="<?= $escape(namyu_color($site['theme'][$key]??'','#000000')) ?>"></label><?php endforeach; ?></div></section><div class="save-bar"><span>공개 화면에 바로 적용됩니다.</span><button type="submit">변경사항 저장</button></div></form>
-<section class="settings-form"><section><h2>최근 작업 로그</h2><?php if($quickLogs===[]): ?><p class="empty">아직 기록된 작업이 없습니다.</p><?php else: ?><table><thead><tr><th>작업</th><th>대상</th><th>시간</th></tr></thead><tbody><?php foreach($quickLogs as $log): ?><tr><td><?= $escape($log['action']??'') ?></td><td><?= $escape(($log['targetType']??'').(($log['targetId']??'')!==''?' #'.$log['targetId']:'')) ?></td><td><?= $escape((string)($log['createdAt']??'')) ?></td></tr><?php endforeach; ?></tbody></table><?php endif; ?></section></section>
-</main></div><?php endif; ?></body></html>
+<!doctype html>
+<html lang="ko">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <title>관리자 · <?= $escape($site['name'] ?? 'NAMYU') ?></title>
+        <link rel="stylesheet" href="/assets/css/base.css?v=20261014-11" />
+        <link rel="stylesheet" href="/assets/css/admin.css?v=20261014-11" />
+    </head>
+    <body class="admin-page">
+        <?php if(!namyu_is_admin()): ?>
+        <main class="admin-login">
+            <a class="admin-brand" href="/">NAMYU KIT</a>
+            <form method="post">
+                <input type="hidden" name="csrf_token" value="<?= $escape(namyu_csrf_token()) ?>" />
+                <input type="hidden" name="action" value="login" />
+                <h1>관리자 로그인</h1>
+                <p>관리자 권한이 있는 회원 계정으로 로그인해 주세요.</p>
+                <?php if($error!==''): ?>
+                <div class="admin-alert error"><?= $escape($error) ?></div>
+                <?php endif; ?>
+                <label>
+                    아이디 또는 이메일
+                    <input type="text" name="identifier" autocomplete="username" required autofocus />
+                </label>
+                <label>
+                    비밀번호
+                    <input type="password" name="password" autocomplete="current-password" required />
+                </label>
+                <label>
+                    <input type="checkbox" name="remember" value="1" />
+                    로그인 상태 유지 (30일)
+                </label>
+                <button type="submit">로그인</button>
+            </form>
+        </main>
+        <?php else: ?>
+        <div class="admin-layout">
+            <aside>
+                <a class="admin-brand" href="/home">NAMYU KIT</a>
+                <nav>
+                    <a class="active" href="/admin">대시보드</a>
+                    <a href="/admin/pages">페이지</a>
+                    <a href="/admin/menus">메뉴</a>
+                    <a href="/admin/templates">템플릿</a>
+                    <a href="/admin/boards">게시판</a>
+                    <a href="/admin/members">회원</a>
+                    <a href="/admin/characters">캐릭터</a>
+                    <a href="/admin/status">상태·로그</a>
+                </nav>
+                <form method="post">
+                    <input type="hidden" name="csrf_token" value="<?= $escape(namyu_csrf_token()) ?>" />
+                    <input type="hidden" name="action" value="logout" />
+                    <button class="logout" type="submit">로그아웃</button>
+                </form>
+            </aside>
+            <main>
+                <header>
+                    <div>
+                        <p>관리</p>
+                        <h1>운영 대시보드</h1>
+                        <span>사이트 상태, 커뮤니티 데이터, 빠른 작업을 한 화면에서 확인합니다.</span>
+                    </div>
+                    <a href="/home" target="_blank" rel="noopener">홈 보기</a>
+                </header>
+                <?php if($success): ?>
+                <div class="admin-alert success">설정을 저장했습니다.</div>
+                <?php endif; ?>
+                <?php if($error!==''): ?>
+                <div class="admin-alert error"><?= $escape($error) ?></div>
+                <?php endif; ?>
+                <section class="admin-dashboard">
+                    <div class="dashboard-stats">
+                        <a href="/admin/members">
+                            <strong><?= (int) $stats['members'] ?></strong>
+                            <span>회원</span>
+                        </a>
+                        <a href="/admin/boards">
+                            <strong><?= (int) $stats['posts'] ?></strong>
+                            <span>게시글</span>
+                        </a>
+                        <a href="/admin/characters">
+                            <strong><?= (int) $stats['pendingCharacters'] ?></strong>
+                            <span>승인 대기 캐릭터</span>
+                        </a>
+                        <a href="/admin/status">
+                            <strong><?= (int) $stats['reports'] + (int) $stats['chatReports'] ?></strong>
+                            <span>열린 신고</span>
+                        </a>
+                    </div>
+                    <div class="quick-actions">
+                        <a href="/admin/menus">메뉴·트리 편집</a>
+                        <a href="/admin/templates">기능 템플릿</a>
+                        <a href="/admin/boards">게시판 생성</a>
+                        <a href="/admin/items">아이템·상점</a>
+                        <a href="/admin/explore">탐색 관리</a>
+                        <a href="/admin/fishing">낚시 관리</a>
+                        <a href="/admin/chat">채팅 관리</a>
+                        <a href="/admin/backup">백업·복원</a>
+                    </div>
+                </section>
+                <form class="settings-form" method="post">
+                    <input type="hidden" name="csrf_token" value="<?= $escape(namyu_csrf_token()) ?>" />
+                    <input type="hidden" name="action" value="save-design" />
+                    <section>
+                        <h2>사이트 정보</h2>
+                        <div class="field-grid">
+                            <label>
+                                사이트 이름
+                                <input name="name" maxlength="40" required value="<?= $escape($site['name'] ?? '') ?>" />
+                            </label>
+                            <label>
+                                소개 문구
+                                <input name="description" maxlength="120" required value="<?= $escape($site['description'] ?? '') ?>" />
+                            </label>
+                            <label class="full">
+                                안내 문구
+                                <textarea name="notice" maxlength="300" rows="3"><?= $escape($site['notice'] ?? '') ?></textarea>
+                            </label>
+                        </div>
+                    </section>
+                    <section>
+                        <h2>색상</h2>
+                        <p>공개 화면과 관리자 보조 UI에 즉시 반영됩니다.</p>
+                        <div class="color-grid">
+                            <?php foreach(['background'=>'배경','surface'=>'표면','text'=>'본문','muted'=>'보조 글자','primary'=>'강조','primaryText'=>'강조 글자','border'=>'테두리'] as $key=>$label): ?>
+                            <label>
+                                <span><?= $escape($label) ?></span>
+                                <input type="color" name="<?= $escape($key) ?>" value="<?= $escape(namyu_color($site['theme'][$key] ?? '', '#000000')) ?>" />
+                            </label>
+                            <?php endforeach; ?>
+                        </div>
+                    </section>
+                    <div class="save-bar">
+                        <span>공개 화면에 바로 적용됩니다.</span>
+                        <button type="submit">변경사항 저장</button>
+                    </div>
+                </form>
+                <section class="settings-form">
+                    <section>
+                        <h2>최근 작업 로그</h2>
+                        <?php if($quickLogs===[]): ?>
+                        <p class="empty">아직 기록된 작업이 없습니다.</p>
+                        <?php else: ?>
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>작업</th>
+                                    <th>대상</th>
+                                    <th>시간</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php foreach($quickLogs as $log): ?>
+                                <tr>
+                                    <td><?= $escape($log['action'] ?? '') ?></td>
+                                    <td><?= $escape(($log['targetType'] ?? '') . (($log['targetId'] ?? '') !== '' ? ' #' . $log['targetId'] : '')) ?></td>
+                                    <td><?= $escape((string) ($log['createdAt'] ?? '')) ?></td>
+                                </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                        <?php endif; ?>
+                    </section>
+                </section>
+            </main>
+        </div>
+        <?php endif; ?>
+    </body>
+</html>

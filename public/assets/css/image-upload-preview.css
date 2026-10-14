@@ -1,0 +1,4 @@
+.image-upload-previews{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0}
+.image-upload-previews figure{margin:0;max-width:200px}
+.image-upload-previews img{display:block;width:auto;max-width:200px;max-height:200px;object-fit:contain;background:transparent;border:0;border-radius:0}
+.image-upload-previews figcaption{font-size:12px;overflow-wrap:anywhere}

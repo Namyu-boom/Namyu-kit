@@ -1,0 +1,10 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const {JSDOM}=require('../.review-tools/node_modules/jsdom');
+const dom=new JSDOM('<div id="myroom" data-editable="1"><div class="room-canvas"></div><form class="room-save"><input id="room-layout-input"></form><span data-room-state></span><aside><div data-furniture-list></div><section class="room-selection"><h3 data-selected-name></h3><input data-room-x><input data-room-y><button data-remove-furniture></button></section></aside></div>',{runScripts:'outside-only'});
+const document=dom.window.document,root=document.querySelector('#myroom');root.dataset.layout='[]';root.dataset.furniture=JSON.stringify([{id:1,name:'<b>Chair</b>',available:1,imagePath:''}]);
+dom.window.eval(fs.readFileSync(path.join(__dirname,'../public/assets/js/myroom.js'),'utf8'));
+document.querySelector('[data-furniture-list] button').click();assert.equal(document.querySelectorAll('.room-furniture').length,1);assert.equal(document.querySelector('[data-furniture-list] button').disabled,true);assert.equal(document.querySelector('.room-furniture b'),null);
+document.querySelector('.room-furniture').dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));assert.equal(JSON.parse(document.querySelector('#room-layout-input').value)[0].x,46);
+const x=document.querySelector('[data-room-x]');x.value=100;x.dispatchEvent(new dom.window.Event('change',{bubbles:true}));assert.equal(JSON.parse(document.querySelector('#room-layout-input').value)[0].x,90);
+document.querySelector('[data-remove-furniture]').click();assert.equal(document.querySelectorAll('.room-furniture').length,0);assert.equal(document.querySelector('[data-furniture-list] button').disabled,false);assert.deepEqual(JSON.parse(document.querySelector('#room-layout-input').value),[]);
+dom.window.close();console.log('Myroom DOM tests passed: stock limit, safe names, keyboard move, coordinate bounds, furniture return');

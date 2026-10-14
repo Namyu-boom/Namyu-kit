@@ -3,7 +3,7 @@
   document.querySelectorAll('.board-detail-section').forEach(section => {
     const list = section.querySelector(':scope > .board-post-list');
     const heading = section.querySelector(':scope > .section-title');
-    if (!list || !heading || list.querySelector('form input, form textarea')) return;
+    if (!list || !heading || list.querySelector('form input:not([type="hidden"]), form textarea, form select')) return;
     const rows = [...list.querySelectorAll(':scope > article')];
     if (rows.length < 4) return;
     const filter = document.createElement('label');

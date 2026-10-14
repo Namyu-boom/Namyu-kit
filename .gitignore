@@ -1,4 +1,5 @@
 .tmp-avocado/
+.review-tools/
 globals.properties
 data/installed.lock
 data/uploads/*

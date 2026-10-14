@@ -1,1 +1,23 @@
-(()=>{document.querySelectorAll('.admin-global-groups,.admin-shared-side-nav').forEach(container=>{container.querySelectorAll('.admin-nav-group').forEach(details=>{const summary=details.querySelector(':scope>summary'),panel=details.querySelector(':scope>div');if(!summary||!panel)return;summary.addEventListener('click',event=>{event.preventDefault();if(details.dataset.animating==='1')return;const opening=!details.open;details.dataset.animating='1';if(opening){container.querySelectorAll('.admin-nav-group[open]').forEach(other=>{if(other!==details)other.open=false});details.open=true;panel.animate([{opacity:0,transform:'translateY(-8px)'},{opacity:1,transform:'translateY(0)'}],{duration:180,easing:'ease-out'}).finished.finally(()=>delete details.dataset.animating)}else{panel.animate([{opacity:1,transform:'translateY(0)'},{opacity:0,transform:'translateY(-8px)'}],{duration:150,easing:'ease-in'}).finished.finally(()=>{details.open=false;delete details.dataset.animating})}});details.querySelectorAll('a').forEach(link=>link.addEventListener('click',()=>{container.querySelectorAll('.admin-nav-group[open]').forEach(item=>item.open=false)}))});document.addEventListener('click',event=>{if(container.classList.contains('admin-global-groups')&&!container.contains(event.target))container.querySelectorAll('.admin-nav-group[open]').forEach(item=>item.open=false)})})})();
+(() => {
+  const desktop = document.querySelector('.admin-global-groups');
+  const mobile = document.querySelector('.admin-global-mobile');
+  const closeDesktop = () => desktop?.querySelectorAll('.admin-nav-group[open]').forEach(group => { group.open=false; });
+  desktop?.querySelectorAll('.admin-nav-group').forEach(group => {
+    group.addEventListener('toggle', () => {
+      if (group.open) desktop.querySelectorAll('.admin-nav-group[open]').forEach(other => {if(other!==group)other.open=false;});
+    });
+  });
+  mobile?.querySelectorAll('.admin-nav-group.has-active').forEach(group => {group.open=true;});
+  document.addEventListener('click', event => {
+    if (!desktop?.contains(event.target)) closeDesktop();
+    if (mobile && !mobile.contains(event.target)) mobile.open=false;
+  });
+  document.addEventListener('keydown', event => {
+    if(event.key!=='Escape')return;
+    const openGroup=desktop?.querySelector('.admin-nav-group[open]');
+    const mobileOpen=mobile?.open;
+    closeDesktop();if(mobile)mobile.open=false;
+    if(mobileOpen)mobile.querySelector(':scope>summary')?.focus();
+    else openGroup?.querySelector(':scope>summary')?.focus();
+  });
+})();

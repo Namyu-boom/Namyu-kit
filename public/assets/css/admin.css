@@ -1,1 +1,45 @@
-.admin-page{background:#f5f2f7;color:#403747}.admin-login{display:grid;min-height:100vh;place-items:center;padding:24px}.admin-brand{font-weight:950;letter-spacing:.08em;text-decoration:none}.admin-login>.admin-brand{position:absolute;top:28px;left:32px}.admin-login form{width:min(420px,100%);padding:36px;background:white;border:1px solid #e2d9e7;border-radius:24px;box-shadow:0 24px 60px #493c4d18}.admin-login h1{margin-bottom:6px}.admin-login p{margin-top:0;color:#786d7e}.admin-login label,.settings-form label{display:grid;gap:7px;font-size:.78rem;font-weight:800}.admin-login input,.settings-form input,.settings-form textarea{width:100%;padding:12px;border:1px solid #d9cedf;border-radius:10px;background:white;color:#403747}.admin-login button,.save-bar button{width:100%;margin-top:16px;padding:13px;border:0;border-radius:10px;background:#816d8e;color:white;font-weight:850}.admin-login small{display:block;margin-top:14px;color:#786d7e}.admin-alert{margin:14px 0;padding:12px 14px;border-radius:10px;font-size:.82rem}.admin-alert.error{background:#fff0ee;color:#943e38}.admin-alert.success{background:#e8f5ed;color:#38634a}.admin-layout{display:grid;grid-template-columns:230px 1fr;min-height:100vh}.admin-layout aside{display:flex;flex-direction:column;padding:28px 20px;background:#342d39;color:white}.admin-layout aside nav{display:grid;gap:6px;margin-top:38px}.admin-layout aside nav a{padding:11px 12px;color:#d7cedb;border-radius:9px;text-decoration:none;font-size:.86rem}.admin-layout aside nav a.active{background:#f0e9f5;color:#403747}.admin-layout aside form{margin-top:auto}.logout{padding:10px;border:0;background:transparent;color:#d7cedb}.admin-layout main{width:min(100%,1050px);padding:36px 44px}.admin-layout header{display:flex;align-items:center;justify-content:space-between}.admin-layout header p{margin:0;color:#816d8e;font-size:.65rem;font-weight:900;letter-spacing:.16em}.admin-layout header h1{margin:5px 0}.admin-layout header a{color:#816d8e;font-size:.82rem;font-weight:800}.settings-form section{margin-top:18px;padding:28px;background:white;border:1px solid #e2d9e7;border-radius:18px}.settings-form section h2{margin-top:0}.settings-form section>p{color:#786d7e;font-size:.85rem}.field-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}.field-grid .full{grid-column:1/-1}.color-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.color-grid label{display:flex;align-items:center;justify-content:space-between;padding:12px;background:#f8f5f9;border-radius:12px}.color-grid input{width:42px;height:42px;padding:2px}.save-bar{position:sticky;bottom:16px;display:flex;align-items:center;justify-content:space-between;margin-top:20px;padding:14px 18px;background:#342d39;color:white;border-radius:14px;box-shadow:0 12px 30px #342d3940}.save-bar span{font-size:.8rem}.save-bar button{width:auto;margin:0;padding:11px 18px}@media(max-width:760px){.admin-layout{grid-template-columns:1fr}.admin-layout aside nav{grid-template-columns:repeat(2,1fr)}.admin-layout main{padding:24px 16px}.field-grid,.color-grid{grid-template-columns:1fr}.field-grid .full{grid-column:auto}.save-bar span{display:none}}
+.admin-page{background:#f5f2f7;color:#403747}
+.admin-login{display:grid;min-height:100vh;place-items:center;padding:24px}
+.admin-brand{font-weight:950;letter-spacing:.08em;text-decoration:none}
+.admin-login>.admin-brand{position:absolute;top:28px;left:32px}
+.admin-login form{width:min(420px,100%);padding:36px;background:white;border:1px solid #e2d9e7;border-radius:24px;box-shadow:0 24px 60px #493c4d18}
+.admin-login h1{margin-bottom:6px}
+.admin-login p{margin-top:0;color:#786d7e}
+.admin-login label,.settings-form label{display:grid;gap:7px;font-size:.78rem;font-weight:800}
+.admin-login input,.settings-form input,.settings-form textarea{width:100%;padding:12px;border:1px solid #d9cedf;border-radius:10px;background:white;color:#403747}
+.admin-login button,.save-bar button{width:100%;margin-top:16px;padding:13px;border:0;border-radius:10px;background:#816d8e;color:white;font-weight:850}
+.admin-login small{display:block;margin-top:14px;color:#786d7e}
+.admin-alert{margin:14px 0;padding:12px 14px;border-radius:10px;font-size:.82rem}
+.admin-alert.error{background:#fff0ee;color:#943e38}
+.admin-alert.success{background:#e8f5ed;color:#38634a}
+.admin-layout{display:grid;grid-template-columns:230px 1fr;min-height:100vh}
+.admin-layout aside{display:flex;flex-direction:column;padding:28px 20px;background:#342d39;color:white}
+.admin-layout aside nav{display:grid;gap:6px;margin-top:38px}
+.admin-layout aside nav a{padding:11px 12px;color:#d7cedb;border-radius:9px;text-decoration:none;font-size:.86rem}
+.admin-layout aside nav a.active{background:#f0e9f5;color:#403747}
+.admin-layout aside form{margin-top:auto}
+.logout{padding:10px;border:0;background:transparent;color:#d7cedb}
+.admin-layout main{width:min(100%,1050px);padding:36px 44px}
+.admin-layout header{display:flex;align-items:center;justify-content:space-between}
+.admin-layout header p{margin:0;color:#816d8e;font-size:.65rem;font-weight:900;letter-spacing:.16em}
+.admin-layout header h1{margin:5px 0}
+.admin-layout header a{color:#816d8e;font-size:.82rem;font-weight:800}
+.settings-form section{margin-top:18px;padding:28px;background:white;border:1px solid #e2d9e7;border-radius:18px}
+.settings-form section h2{margin-top:0}
+.settings-form section>p{color:#786d7e;font-size:.85rem}
+.field-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.field-grid .full{grid-column:1/-1}
+.color-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.color-grid label{display:flex;align-items:center;justify-content:space-between;padding:12px;background:#f8f5f9;border-radius:12px}
+.color-grid input{width:42px;height:42px;padding:2px}
+.save-bar{position:sticky;bottom:16px;display:flex;align-items:center;justify-content:space-between;margin-top:20px;padding:14px 18px;background:#342d39;color:white;border-radius:14px;box-shadow:0 12px 30px #342d3940}
+.save-bar span{font-size:.8rem}
+.save-bar button{width:auto;margin:0;padding:11px 18px}
+@media (max-width:760px){
+    .admin-layout{grid-template-columns:1fr}
+    .admin-layout aside nav{grid-template-columns:repeat(2,1fr)}
+    .admin-layout main{padding:24px 16px}
+    .field-grid,.color-grid{grid-template-columns:1fr}
+    .field-grid .full{grid-column:auto}
+    .save-bar span{display:none}
+}

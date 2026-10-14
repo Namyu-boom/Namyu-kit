@@ -1,2 +1,4 @@
 /* Desktop: top bar + library, canvas, properties. Keeps the editor grid aligned with its named areas. */
-@media(min-width:901px){.editor-shell{grid-template:64px minmax(0,1fr)/220px minmax(0,1fr) 280px;grid-template-areas:"top top top" "library workspace props"}}
+@media (min-width:901px){
+    .editor-shell{grid-template:64px minmax(0,1fr)/220px minmax(0,1fr) 280px;grid-template-areas:"top top top""library workspace props"}
+}
