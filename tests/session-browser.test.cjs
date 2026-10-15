@@ -26,7 +26,7 @@ const { chromium } = require("../.review-tools/node_modules/playwright");
             "editor/page-editor-navigation.css",
         ])
             await page.addStyleTag({
-                content: fs.readFileSync(path.join(root, "public/assets/css", file), "utf8"),
+                content: fs.readFileSync(path.join(root, "html/assets/css", file), "utf8"),
             });
         await page.evaluate(() => {
             const root = document.querySelector("#page-editor");
@@ -54,7 +54,7 @@ const { chromium } = require("../.review-tools/node_modules/playwright");
         });
         for (const file of ["editor-model.js", "editor-tools.js", "page-editor.js"])
             await page.addScriptTag({
-                content: fs.readFileSync(path.join(root, "public/assets/js/editor", file), "utf8"),
+                content: fs.readFileSync(path.join(root, "html/assets/js/editor", file), "utf8"),
             });
         await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
         await page.locator("[data-id=a]").click();

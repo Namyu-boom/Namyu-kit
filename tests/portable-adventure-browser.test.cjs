@@ -19,19 +19,19 @@ const fixtures = { ...JSON.parse(fs.readFileSync(path.join(root, 'data/review-ad
                 await page.setViewportSize({ width, height: 1000 });
                 await page.setContent(source.replace(/<script\b[\s\S]*?<\/script>/g, '').replace(/<link\b[^>]*>/g, ''));
                 for (const match of source.matchAll(/<link\b[^>]*href="([^\"]+\.css[^\"]*)"/g)) {
-                    const file = path.join(root, 'public', match[1].split('?')[0]);
+                    const file = path.join(root, 'html', match[1].split('?')[0]);
                     await page.addStyleTag({ content: fs.readFileSync(file, 'utf8') });
                 }
-                await page.addScriptTag({ content: fs.readFileSync(path.join(root, 'public/assets/js/common/common-layer-fit.js'), 'utf8') });
+                await page.addScriptTag({ content: fs.readFileSync(path.join(root, 'html/assets/js/common/common-layer-fit.js'), 'utf8') });
                 if(key==='adventure-edit'){
-                    await page.addScriptTag({content:fs.readFileSync(path.join(root,'public/assets/js/admin/adventure-editor.js'),'utf8')});
+                    await page.addScriptTag({content:fs.readFileSync(path.join(root,'html/assets/js/admin/adventure-editor.js'),'utf8')});
                     assert.equal(await page.locator('#edit-monsters input[name=hp]').inputValue(),'45');
                     assert.equal(await page.locator('#edit-monsters input[name=name]').inputValue(),'Mapped enemy');
                     assert.equal(await page.locator('#edit-monsters select[name="regions[]"] option:checked').count(),1);
                 }
                 if(key==='adventure-map'){
                     const icon=page.locator('.adventure-region-icon').first();assert.equal(await icon.evaluate(image=>Math.round(image.getBoundingClientRect().width)),64,'Region icon size not applied');
-                    await page.addScriptTag({content:fs.readFileSync(path.join(root,'public/assets/js/admin/adventure-editor.js'),'utf8')});
+                    await page.addScriptTag({content:fs.readFileSync(path.join(root,'html/assets/js/admin/adventure-editor.js'),'utf8')});
                     const pin=page.locator('[data-map-editable] .adventure-map-point').first();
                     const id=(await pin.getAttribute('id')).replace('map-point-','');
                     const x=page.locator(`input[name="points[${id}][x]"]`);
@@ -46,7 +46,7 @@ const fixtures = { ...JSON.parse(fs.readFileSync(path.join(root, 'data/review-ad
                 if (overflow) console.log(await page.evaluate(() => [...document.querySelectorAll('body *')].map((node) => ({ tag: node.tagName, cls: node.className, width: node.getBoundingClientRect().width, right: node.getBoundingClientRect().right })).filter((node) => node.right > innerWidth + 1).slice(0, 12)));
                 assert.equal(overflow, false, `${key} overflows at ${width}`);
                 if (key === 'templates') {
-                    await page.addScriptTag({ content: fs.readFileSync(path.join(root, 'public/assets/js/admin/template-package.js'), 'utf8') });
+                    await page.addScriptTag({ content: fs.readFileSync(path.join(root, 'html/assets/js/admin/template-package.js'), 'utf8') });
                     await page.evaluate(() => {
                         const transfer = new DataTransfer();
                         transfer.items.add(new File(['PK'], 'portable.zip', { type: 'application/zip' }));

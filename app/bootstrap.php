@@ -160,7 +160,10 @@ function namyu_admin_global_nav_html(string $currentPath, bool $side = false): s
             ['/admin/items', '아이템·상점'],
             ['/admin/item-categories', '아이템 카테고리'],
         ],
-        '시스템' => [['/admin/status', '상태·로그'], ['/admin/backup', '백업·복원']],
+        '시스템' => array_values(array_filter([
+            ['/admin/status', '상태·로그'],
+            namyu_is_owner() ? ['/admin/backup', '백업·복원'] : null,
+        ])),
     ];
     $groupHtml = '';
     $currentLabel = '관리자';
@@ -1935,6 +1938,23 @@ function namyu_chat_reports(): array
         ->fetchAll();
     return $rows ?: [];
 }
+function namyu_trim_excess_records(string $table, int $limit = 1000): void
+{
+    $allowed = ['audit_logs', 'login_attempts', 'notifications', 'chat_messages'];
+    if (!in_array($table, $allowed, true)) {
+        return;
+    }
+    $db = namyu_db();
+    try {
+        $count = (int) $db->query('SELECT COUNT(*) FROM `' . $table . '`')->fetchColumn();
+        if ($count > $limit) {
+            $excess = $count - $limit;
+            $db->exec('DELETE FROM `' . $table . '` ORDER BY id ASC LIMIT ' . $excess);
+        }
+    } catch (Throwable) {
+    }
+}
+
 function namyu_audit(
     string $action,
     string $targetType = '',
@@ -1954,6 +1974,9 @@ function namyu_audit(
             mb_substr($detail, 0, 255),
             mb_substr((string) ($_SERVER['REMOTE_ADDR'] ?? ''), 0, 64),
         ]);
+        if (random_int(1, 20) === 1) {
+            namyu_trim_excess_records('audit_logs', 1000);
+        }
     } catch (Throwable) {
     }
 }
@@ -1978,6 +2001,25 @@ function namyu_is_install_locked(): bool
 function namyu_write_install_lock(): void
 {
     if (file_put_contents(namyu_install_lock_path(), date(DATE_ATOM), LOCK_EX) === false) throw new RuntimeException('Cannot write installation lock');
+}
+function namyu_restore_lock_path(): string
+{
+    return namyu_data_path('restore.lock');
+}
+function namyu_is_restore_locked(): bool
+{
+    $lockPath = namyu_restore_lock_path();
+    if (!is_file($lockPath)) {
+        return false;
+    }
+    $raw = @file_get_contents($lockPath);
+    $data = @json_decode((string) $raw, true);
+    $started = is_array($data) && isset($data['timestamp']) ? (int) $data['timestamp'] : (int) @filemtime($lockPath);
+    if ($started > 0 && (time() - $started) > 900) {
+        @unlink($lockPath);
+        return false;
+    }
+    return true;
 }
 function namyu_backup_tables(): array
 {
@@ -2055,28 +2097,88 @@ function namyu_create_backup(): array
         throw $error;
     }
 }
-function namyu_restore_backup(array $backup): bool
+function namyu_encrypt_backup(array $backup, string $passphrase): string
+{
+    if (mb_strlen($passphrase) < 8) {
+        throw new InvalidArgumentException('백업 암호는 8자 이상이어야 합니다.');
+    }
+    $plaintext = json_encode($backup, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+    $salt = random_bytes(16);
+    $iv = random_bytes(12);
+    $key = hash_pbkdf2('sha256', $passphrase, $salt, 100000, 32, true);
+    $tag = '';
+    $ciphertext = openssl_encrypt($plaintext, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag, '', 16);
+    if ($ciphertext === false) {
+        throw new RuntimeException('백업 암호화에 실패했습니다.');
+    }
+    return json_encode([
+        'format' => 'namyu-backup-encrypted',
+        'version' => 1,
+        'createdAt' => date(DATE_ATOM),
+        'kdf' => [
+            'algo' => 'sha256',
+            'salt' => bin2hex($salt),
+            'iterations' => 100000,
+        ],
+        'cipher' => 'aes-256-gcm',
+        'iv' => bin2hex($iv),
+        'tag' => bin2hex($tag),
+        'data' => base64_encode($ciphertext),
+    ], JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
+}
+function namyu_decrypt_backup(string $raw, string $passphrase): ?array
+{
+    $package = @json_decode($raw, true);
+    if (!is_array($package) || ($package['format'] ?? '') !== 'namyu-backup-encrypted') {
+        return null;
+    }
+    $salt = hex2bin((string) ($package['kdf']['salt'] ?? ''));
+    $iv = hex2bin((string) ($package['iv'] ?? ''));
+    $tag = hex2bin((string) ($package['tag'] ?? ''));
+    $iterations = (int) ($package['kdf']['iterations'] ?? 100000);
+    $ciphertext = base64_decode((string) ($package['data'] ?? ''), true);
+    if (!$salt || !$iv || !$tag || !$ciphertext || $iterations < 10000) {
+        return null;
+    }
+    $key = hash_pbkdf2('sha256', $passphrase, $salt, $iterations, 32, true);
+    $plaintext = openssl_decrypt($ciphertext, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag);
+    if ($plaintext === false) {
+        return null;
+    }
+    $data = @json_decode($plaintext, true);
+    return is_array($data) ? $data : null;
+}
+function namyu_restore_backup(array $backup, ?array $currentOwner = null): bool
 {
     if (!namyu_validate_backup($backup)) {
         return false;
     }
-    $lockPath = namyu_data_path('restore.lock');
+    $lockPath = namyu_restore_lock_path();
     $handle = @fopen($lockPath, 'x');
     if ($handle === false) {
-        return false;
+        if (!namyu_is_restore_locked()) {
+            $handle = @fopen($lockPath, 'w');
+        }
+        if ($handle === false) {
+            return false;
+        }
     }
-    fwrite($handle, date(DATE_ATOM));
+    fwrite($handle, json_encode(['timestamp' => time(), 'date' => date(DATE_ATOM)], JSON_THROW_ON_ERROR));
     fclose($handle);
+    @chmod($lockPath, 0600);
     try {
-        return namyu_restore_backup_data($backup);
+        @set_time_limit(0);
+        @ignore_user_abort(true);
+        $owner = $currentOwner ?? namyu_current_user();
+        return namyu_restore_backup_data($backup, $owner);
     } catch (Throwable $error) {
-        error_log('NAMYU backup restore failed');
+        error_log('NAMYU backup restore failed: ' . $error->getMessage());
         return false;
     } finally {
-        unlink($lockPath);
+        @unlink($lockPath);
     }
 }
-function namyu_restore_backup_data(array $backup): bool
+function namyu_restore_backup_data(array $backup, ?array $currentOwner = null): bool
 {
     if (!namyu_validate_backup($backup)) {
         return false;
@@ -2086,6 +2188,7 @@ function namyu_restore_backup_data(array $backup): bool
     if (!is_dir($snapshotDirectory) && !mkdir($snapshotDirectory, 0700, true)) {
         return false;
     }
+    // 복원 전 스냅샷 저장 및 최근 5개 유지
     $snapshotPath =
         $snapshotDirectory . '/before-restore-' . date('Ymd-His') . '-' . bin2hex(random_bytes(6)) . '.json';
     if (
@@ -2097,6 +2200,16 @@ function namyu_restore_backup_data(array $backup): bool
     ) {
         return false;
     }
+    @chmod($snapshotPath, 0600);
+    $existingSnapshots = glob($snapshotDirectory . '/before-restore-*.json') ?: [];
+    if (count($existingSnapshots) > 5) {
+        usort($existingSnapshots, static fn(string $a, string $b): int => filemtime($a) <=> filemtime($b));
+        $removeCount = count($existingSnapshots) - 5;
+        for ($i = 0; $i < $removeCount; $i++) {
+            @unlink($existingSnapshots[$i]);
+        }
+    }
+
     $db->beginTransaction();
     try {
         $tables = array_reverse(namyu_backup_tables());
@@ -2125,6 +2238,29 @@ function namyu_restore_backup_data(array $backup): bool
                 $stmt->execute(array_values($row));
             }
         }
+        // 복원 후 현재 복원을 진행한 owner 계정 유지/복구
+        if ($currentOwner !== null && !empty($currentOwner['username']) && !empty($currentOwner['passwordHash'])) {
+            $ownerId = (int) ($currentOwner['id'] ?? 0);
+            $check = $db->prepare('SELECT id FROM users WHERE id=?');
+            $check->execute([$ownerId]);
+            if ($check->fetchColumn() !== false) {
+                $db->prepare('UPDATE users SET role="owner", active=1, password_hash=?, email=?, display_name=? WHERE id=?')->execute([
+                    $currentOwner['passwordHash'],
+                    $currentOwner['email'],
+                    $currentOwner['displayName'],
+                    $ownerId,
+                ]);
+            } else {
+                $db->prepare('INSERT INTO users (id, username, email, display_name, password_hash, role, active) VALUES (?,?,?,?,?,"owner",1)')->execute([
+                    $ownerId > 0 ? $ownerId : null,
+                    $currentOwner['username'],
+                    $currentOwner['email'],
+                    $currentOwner['displayName'],
+                    $currentOwner['passwordHash'],
+                ]);
+            }
+        }
+
         $db->commit();
         namyu_audit('backup.restore', 'system', 'database', 'JSON restore');
         return true;
@@ -2419,10 +2555,30 @@ function namyu_user_public_profile(int $id): ?array
     $user['characters'] = $stmt->fetchAll() ?: [];
     return $user;
 }
+function namyu_is_https(): bool
+{
+    if (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
+        return true;
+    }
+    if (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower((string) $_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https') {
+        return true;
+    }
+    if (isset($_SERVER['HTTP_CF_VISITOR']) && str_contains((string) $_SERVER['HTTP_CF_VISITOR'], '"scheme":"https"')) {
+        return true;
+    }
+    if (isset($_SERVER['SERVER_PORT']) && (int) $_SERVER['SERVER_PORT'] === 443) {
+        return true;
+    }
+    $publicUrl = (string) (getenv('NAMYU_PUBLIC_URL') ?: (namyu_site_config()['publicUrl'] ?? ''));
+    if ($publicUrl !== '' && str_starts_with($publicUrl, 'https://')) {
+        return true;
+    }
+    return false;
+}
 function namyu_create_user(array $input, string $role = 'member'): ?int
 {
     $username = mb_strtolower(trim((string) ($input['username'] ?? '')));
-    $email = mb_strtolower(trim((string) ($input['email'] ?? '')));
+    $email = trim((string) ($input['email'] ?? ''));
     $display = mb_substr(trim((string) ($input['displayName'] ?? ($input['display_name'] ?? ''))), 0, 100);
     $password = (string) ($input['password'] ?? '');
     if (
@@ -2434,6 +2590,16 @@ function namyu_create_user(array $input, string $role = 'member'): ?int
         return null;
     }
     $role = in_array($role, ['member', 'admin', 'owner'], true) ? $role : 'member';
+    if ($role === 'owner' && !namyu_is_owner()) {
+        try {
+            $userCount = (int) (namyu_db()->query('SELECT COUNT(*) FROM users')->fetchColumn() ?: 0);
+            if ($userCount > 0) {
+                $role = 'member';
+            }
+        } catch (Throwable) {
+            $role = 'member';
+        }
+    }
     try {
         $stmt = namyu_db()->prepare(
             'INSERT INTO users (username,email,display_name,password_hash,role,active) VALUES (?,?,?,?,?,1)',
@@ -2450,12 +2616,22 @@ function namyu_update_user(int $id, array $input, bool $admin = false): bool
     if ($user === null) {
         return false;
     }
+    $targetIsOwner = ($user['role'] ?? '') === 'owner';
+    $requestedRole = (string) ($input['role'] ?? $user['role']);
+    $roleChangingToOwner = ($requestedRole === 'owner');
+
+    if ($admin && ($targetIsOwner || $roleChangingToOwner)) {
+        if (!namyu_is_owner()) {
+            return false;
+        }
+    }
+
     $display = mb_substr(
         trim((string) ($input['displayName'] ?? ($input['display_name'] ?? $user['displayName']))),
         0,
         100,
     );
-    $email = mb_strtolower(trim((string) ($input['email'] ?? $user['email'])));
+    $email = trim((string) ($input['email'] ?? $user['email']));
     if ($display === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
         return false;
     }
@@ -2488,6 +2664,10 @@ function namyu_change_password(int $id, string $current, string $next, bool $adm
 {
     $user = namyu_user($id);
     if ($user === null || mb_strlen($next) < 8 || strlen($next) > 72) {
+        return false;
+    }
+    $targetIsOwner = ($user['role'] ?? '') === 'owner';
+    if ($admin && $targetIsOwner && !namyu_is_owner()) {
         return false;
     }
     if (!$admin && !password_verify($current, (string) $user['passwordHash'])) {
@@ -2552,39 +2732,58 @@ function namyu_current_user(): ?array
 }
 function namyu_authenticate_user(string $identifier, string $password): ?array
 {
-    $identifier = mb_strtolower(trim($identifier));
+    $identifier = trim($identifier);
     $ip = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
-    $stmt = namyu_db()->prepare(
-        'SELECT COUNT(*) FROM login_attempts WHERE identifier=? AND ip_address=? AND success=0 AND created_at > DATE_SUB(NOW(), INTERVAL 15 MINUTE)',
+    $db = namyu_db();
+
+    if ($ip !== '') {
+        $stmtIp = $db->prepare(
+            'SELECT COUNT(*) FROM login_attempts WHERE ip_address=? AND success=0 AND created_at > DATE_SUB(NOW(), INTERVAL 15 MINUTE)',
+        );
+        $stmtIp->execute([$ip]);
+        if ((int) $stmtIp->fetchColumn() >= 30) {
+            return null;
+        }
+    }
+
+    $stmtId = $db->prepare(
+        'SELECT COUNT(*) FROM login_attempts WHERE identifier=? AND success=0 AND created_at > DATE_SUB(NOW(), INTERVAL 15 MINUTE)',
     );
-    $stmt->execute([$identifier, $ip]);
-    if ((int) $stmt->fetchColumn() >= 8) {
+    $stmtId->execute([$identifier]);
+    if ((int) $stmtId->fetchColumn() >= 10) {
         return null;
     }
-    $lookup = namyu_db()->prepare('SELECT id FROM users WHERE (username=? OR email=?) AND active=1 LIMIT 1');
-    $lookup->execute([$identifier, $identifier]);
-    $id = $lookup->fetchColumn();
-    if ($id !== false) {
-        $user = namyu_user((int) $id);
-        if (password_verify($password, (string) ($user['passwordHash'] ?? ''))) {
-            $stmt = namyu_db()->prepare(
+
+    $lookup = $db->prepare('SELECT id, password_hash AS passwordHash FROM users WHERE (username=? OR BINARY email=?) AND active=1 LIMIT 1');
+    $lookup->execute([mb_strtolower($identifier), $identifier]);
+    $found = $lookup->fetch();
+    if ($found) {
+        $userId = (int) $found['id'];
+        $user = namyu_user($userId);
+        if ($user && password_verify($password, (string) ($user['passwordHash'] ?? ''))) {
+            $stmt = $db->prepare(
                 'INSERT INTO login_attempts (identifier,ip_address,success) VALUES (?,?,1)',
             );
             $stmt->execute([$identifier, $ip]);
+            if (random_int(1, 20) === 1) {
+                namyu_trim_excess_records('login_attempts', 1000);
+            }
             return $user;
         }
     }
-    $stmt = namyu_db()->prepare('INSERT INTO login_attempts (identifier,ip_address,success) VALUES (?,?,0)');
+    $stmt = $db->prepare('INSERT INTO login_attempts (identifier,ip_address,success) VALUES (?,?,0)');
     $stmt->execute([$identifier, $ip]);
+    if (random_int(1, 20) === 1) {
+        namyu_trim_excess_records('login_attempts', 1000);
+    }
     return null;
 }
 function namyu_remember_cookie_options(int $expires): array
 {
-    $isHttps = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
     return [
         'expires' => $expires,
         'path' => '/',
-        'secure' => $isHttps,
+        'secure' => namyu_is_https(),
         'httponly' => true,
         'samesite' => 'Lax',
     ];
@@ -2635,20 +2834,18 @@ function namyu_restore_remembered_login(): void
     }
     try {
         $stmt = namyu_db()->prepare(
-            'SELECT u.id FROM remember_tokens t JOIN users u ON u.id=t.user_id WHERE t.selector=? AND t.expires_at>NOW() AND u.active=1',
+            'SELECT u.id, u.password_hash AS passwordHash, t.token_hash AS tokenHash FROM remember_tokens t JOIN users u ON u.id=t.user_id WHERE t.selector=? AND t.expires_at>NOW() AND u.active=1 LIMIT 1',
         );
         $stmt->execute([$parts[0]]);
-        $userId = (int) $stmt->fetchColumn();
-        $verify = namyu_db()->prepare('SELECT token_hash FROM remember_tokens WHERE selector=?');
-        $verify->execute([$parts[0]]);
-        $hash = (string) $verify->fetchColumn();
-        if ($userId < 1 || !hash_equals($hash, hash('sha256', $parts[1]))) {
+        $row = $stmt->fetch();
+        if (!$row || !hash_equals((string) $row['tokenHash'], hash('sha256', $parts[1]))) {
             namyu_forget_remembered_login();
             return;
         }
+        $userId = (int) $row['id'];
         session_regenerate_id(true);
         $_SESSION['user_id'] = $userId;
-        $_SESSION['auth_fingerprint'] = hash('sha256', (string) namyu_user($userId)['passwordHash']);
+        $_SESSION['auth_fingerprint'] = hash('sha256', (string) $row['passwordHash']);
         namyu_remember_login($userId);
     } catch (Throwable) {
         namyu_forget_remembered_login();
@@ -2670,6 +2867,11 @@ function namyu_logout_user(): void
     namyu_forget_remembered_login();
     $_SESSION = [];
     session_regenerate_id(true);
+}
+function namyu_is_owner(): bool
+{
+    $user = namyu_current_user();
+    return $user !== null && ($user['role'] ?? '') === 'owner';
 }
 function namyu_is_admin(): bool
 {
@@ -2712,6 +2914,9 @@ function namyu_security_headers(string $nonce): void
     header('X-Content-Type-Options: nosniff');
     header('X-Frame-Options: SAMEORIGIN');
     header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
+    if (namyu_is_https()) {
+        header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
+    }
 }
 
 function namyu_system_pages(): array

@@ -4,7 +4,7 @@ from urllib.request import urlopen
 import hashlib
 
 root = Path(__file__).resolve().parents[1]
-destination = root / 'public/assets/vendor/jquery'
+destination = root / 'html/assets/vendor/jquery'
 destination.mkdir(parents=True, exist_ok=True)
 url = 'https://code.jquery.com/jquery-4.0.0.min.js'
 license_url = 'https://raw.githubusercontent.com/jquery/jquery/4.0.0/LICENSE.txt'

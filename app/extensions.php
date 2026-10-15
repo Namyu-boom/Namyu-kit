@@ -229,6 +229,9 @@ function namyu_cleanup_history(int $days = 90): void
                 ' DAY)',
         );
         $db->commit();
+        foreach (['audit_logs', 'login_attempts', 'notifications', 'chat_messages'] as $table) {
+            namyu_trim_excess_records($table, 1000);
+        }
         namyu_audit('history.cleanup', 'system', 'retention', (string) $days . ' days');
     } catch (Throwable $error) {
         if ($db->inTransaction()) {

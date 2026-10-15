@@ -23,7 +23,7 @@ const fixtures = JSON.parse(fs.readFileSync(path.join(root, ".review-tools/cms-p
             await page.setContent(html);
             for (const href of styles)
                 await page.addStyleTag({
-                    content: fs.readFileSync(path.join(root, "public", href.split("?")[0]), "utf8"),
+                    content: fs.readFileSync(path.join(root, "html", href.split("?")[0]), "utf8"),
                 });
             await page.evaluate(() => {
                 window.fetch = async () => ({ ok: true, json: async () => ({ ok: true }) });
@@ -31,23 +31,23 @@ const fixtures = JSON.parse(fs.readFileSync(path.join(root, ".review-tools/cms-p
             if (key === "editor") {
                 await page.addStyleTag({
                     content: fs.readFileSync(
-                        path.join(root, "public/assets/css/core/weather-effects.css"),
+                        path.join(root, "html/assets/css/core/weather-effects.css"),
                         "utf8",
                     ),
                 });
                 await page.addScriptTag({
                     content: fs.readFileSync(
-                        path.join(root, "public/assets/js/common/space-effects.js"),
+                        path.join(root, "html/assets/js/common/space-effects.js"),
                         "utf8",
                     ),
                 });
                 for (const file of ["editor-model.js", "editor-tools.js"])
                     await page.addScriptTag({
-                        content: fs.readFileSync(path.join(root, "public/assets/js/editor", file), "utf8"),
+                        content: fs.readFileSync(path.join(root, "html/assets/js/editor", file), "utf8"),
                     });
                 await page.addScriptTag({
                     content: fs.readFileSync(
-                        path.join(root, "public/assets/js/editor/page-editor.js"),
+                        path.join(root, "html/assets/js/editor/page-editor.js"),
                         "utf8",
                     ),
                 });
@@ -55,7 +55,7 @@ const fixtures = JSON.parse(fs.readFileSync(path.join(root, ".review-tools/cms-p
             if (key === "menus")
                 await page.addScriptTag({
                     content: fs.readFileSync(
-                        path.join(root, "public/assets/js/admin/admin-menus.js"),
+                        path.join(root, "html/assets/js/admin/admin-menus.js"),
                         "utf8",
                     ),
                 });

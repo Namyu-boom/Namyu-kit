@@ -11,15 +11,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         $id = max(0, (int) ($_POST['user_id'] ?? 0));
         $action = (string) ($_POST['action'] ?? '');
-        if ($action === 'update' && namyu_update_user($id, $_POST, true)) {
-            namyu_redirect('/admin/members?saved=1');
-        } elseif ($action === 'password' && namyu_change_password($id, '', (string) ($_POST['password'] ?? ''), true)) {
-            namyu_redirect('/admin/members?saved=1');
+        $targetUser = $id > 0 ? namyu_user($id) : null;
+        $isOwnerOp = namyu_is_owner();
+
+        if ($action === 'update') {
+            if ($targetUser && (($targetUser['role'] === 'owner') || (($_POST['role'] ?? '') === 'owner')) && !$isOwnerOp) {
+                $error = '총괄 관리자 정보 및 권한은 총괄 관리자만 변경할 수 있습니다.';
+            } elseif (namyu_update_user($id, $_POST, true)) {
+                namyu_redirect('/admin/members?saved=1');
+            } else {
+                $error = '회원 정보를 저장하지 못했습니다.';
+            }
+        } elseif ($action === 'password') {
+            if ($targetUser && ($targetUser['role'] === 'owner') && !$isOwnerOp) {
+                $error = '총괄 관리자의 비밀번호는 총괄 관리자만 변경할 수 있습니다.';
+            } elseif (namyu_change_password($id, '', (string) ($_POST['password'] ?? ''), true)) {
+                namyu_redirect('/admin/members?saved=1');
+            } else {
+                $error = '비밀번호는 8자 이상, 72바이트 이하로 입력해 주세요.';
+            }
         } else {
-            $error = '회원 정보를 저장하지 못했습니다.';
+            $error = '요청을 처리하지 못했습니다.';
         }
     }
 }
+$isOwnerOp = namyu_is_owner();
 $q = mb_strtolower(trim((string) ($_GET['q'] ?? '')));
 $users = array_values(
     array_filter(namyu_users(), static function (array $user) use ($q): bool {
@@ -80,6 +96,9 @@ $users = array_values(
                                 <strong><?= $escape($member['displayName']) ?></strong>
                                 <span><?= $escape($member['username']) ?> · <?= $escape($member['email']) ?> · <?= $escape($member['role']) ?></span>
                             </div>
+                            <?php if ($member['role'] === 'owner' && !$isOwnerOp): ?>
+                            <div style="font-size:0.875rem;color:var(--muted);padding:8px 0;">총괄 관리자 계정 (총괄 관리자만 수정 가능)</div>
+                            <?php else: ?>
                             <form method="post">
                                 <input type="hidden" name="csrf_token" value="<?= $escape(namyu_csrf_token()) ?>" />
                                 <input type="hidden" name="action" value="update" />
@@ -89,7 +108,9 @@ $users = array_values(
                                 <select name="role">
                                     <option value="member" <?= $member['role'] === 'member' ? ' selected' : '' ?>>회원</option>
                                     <option value="admin" <?= $member['role'] === 'admin' ? ' selected' : '' ?>>관리자</option>
+                                    <?php if ($isOwnerOp): ?>
                                     <option value="owner" <?= $member['role'] === 'owner' ? ' selected' : '' ?>>소유자</option>
+                                    <?php endif; ?>
                                 </select>
                                 <select name="active">
                                     <option value="1" <?= (int) $member['active'] === 1 ? ' selected' : '' ?>>활성</option>
@@ -104,6 +125,7 @@ $users = array_values(
                                 <input type="password" name="password" minlength="8" placeholder="새 비밀번호" />
                                 <button type="submit">비밀번호 변경</button>
                             </form>
+                            <?php endif; ?>
                         </article>
                         <?php endforeach; ?>
                     </div>

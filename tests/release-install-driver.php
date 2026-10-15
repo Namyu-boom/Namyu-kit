@@ -7,7 +7,7 @@ $dbName='namyu_install_'.bin2hex(random_bytes(6));$created=false;$root=null;
 try {
     foreach ($releaseFiles as $relative=>$encoded) {
         if (basename($relative)==='globals.properties') continue;
-        if (!preg_match('#^(?:app|public)/#',$relative) || str_contains($relative,'..')) throw new RuntimeException('Unsafe fixture path');
+        if (!preg_match('#^(?:app|html)/#',$relative) || str_contains($relative,'..')) throw new RuntimeException('Unsafe fixture path');
         $target=$taskRoot.'/'.$relative;
         if (!is_dir(dirname($target))) mkdir(dirname($target),0700,true);
         for($directory=dirname($target);$directory!==$taskRoot;$directory=dirname($directory)) $directories[]=$directory;

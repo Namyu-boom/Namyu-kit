@@ -16,12 +16,15 @@ FAMILIES = ('blackhansans', 'gowunbatang', 'gowundodum', 'jua', 'notosanskr', 'n
 
 
 def source_files():
-    result = subprocess.run(
-        ['rg', '--files', '--hidden', '--no-ignore', '-g', '!globals.properties',
-         '-g', '!public/designs/**', 'app', 'public'],
-        cwd=ROOT, check=True, capture_output=True, text=True,
-    )
-    files = [Path(name) for name in result.stdout.splitlines()]
+    files = []
+    for base in ('app', 'html'):
+        for path in (ROOT / base).rglob('*'):
+            if path.is_file():
+                rel = path.relative_to(ROOT)
+                posix = rel.as_posix()
+                if rel.name == 'globals.properties' or posix.startswith('html/designs/'):
+                    continue
+                files.append(rel)
     files.extend(Path(name) for name in (
         'data/.htaccess', 'data/.gitkeep', 'CAFE24_DEPLOYMENT_CHECKLIST.md',
         'THIRD_PARTY_README.md', 'DEPLOY_README.md', 'FUNCTIONAL_AUDIT_2026-10-15.md',
@@ -49,17 +52,17 @@ def build():
         entries[archive_name] = body
 
     for family in FAMILIES:
-        path = 'public/assets/fonts/' + family + '-OFL.txt'
+        path = 'html/assets/fonts/' + family + '-OFL.txt'
         if path not in entries or b'SIL OPEN FONT LICENSE' not in entries[path] or b'Copyright' not in entries[path]:
             raise RuntimeError('Missing original font license: ' + path)
-    css = entries['public/assets/css/core/fonts.css'].decode('utf-8')
-    jquery_path = 'public/assets/vendor/jquery/jquery-4.0.0.min.js'
-    jquery_license = 'public/assets/vendor/jquery/LICENSE.txt'
+    css = entries['html/assets/css/core/fonts.css'].decode('utf-8')
+    jquery_path = 'html/assets/vendor/jquery/jquery-4.0.0.min.js'
+    jquery_license = 'html/assets/vendor/jquery/LICENSE.txt'
     if not entries.get(jquery_path, b'').startswith(b'/*! jQuery v4.0.0') or b'Permission is hereby granted' not in entries.get(jquery_license, b''):
         raise RuntimeError('Missing pinned jQuery distribution or MIT license')
     for reference in re.findall(r'url\(([^)]+)\)', css):
         filename = reference.strip(' "\'')
-        if not filename.startswith('/assets/fonts/') or 'public' + filename not in entries:
+        if not filename.startswith('/assets/fonts/') or 'html' + filename not in entries:
             raise RuntimeError('Unbundled font reference: ' + filename)
 
     OUTPUT.mkdir(exist_ok=True)

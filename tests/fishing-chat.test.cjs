@@ -5,7 +5,7 @@ const {JSDOM} = require('../.review-tools/node_modules/jsdom');
     const {window}=dom;let poll, status=200, message=0, calls=0;
     window.setInterval=fn=>{poll=fn;return 1;};
     window.fetch=async(url,options)=>{calls++;return {status,ok:status===200,json:async()=>({messages:options?.method==='POST'?[]:Array.from({length:50},()=>({id:++message,name:'Member',body:'<script>unsafe</script>',time:'12:00'})),online:[]})};};
-    window.eval(fs.readFileSync(path.join(__dirname,'../public/assets/js/feature/fishing-chat.js'),'utf8'));
+    window.eval(fs.readFileSync(path.join(__dirname,'../html/assets/js/feature/fishing-chat.js'),'utf8'));
     const settle=()=>new Promise(resolve=>setImmediate(resolve));
     for(let batch=0;batch<20;batch++){poll();await settle();}
     const log=window.document.querySelector('[data-chat-log]');

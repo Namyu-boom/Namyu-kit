@@ -5,7 +5,7 @@ const vm = require("node:vm");
 const { JSDOM } = require("../.review-tools/node_modules/jsdom");
 
 const editorSource = fs.readFileSync(
-    path.join(__dirname, "../public/assets/js/editor/page-editor.js"),
+    path.join(__dirname, "../html/assets/js/editor/page-editor.js"),
     "utf8",
 );
 const viewSource = fs.readFileSync(path.join(__dirname, "../app/views/page/page-editor.php"), "utf8");
@@ -65,7 +65,7 @@ function setup(extraPage = null) {
     };
     for (const name of ["editor-model.js", "editor-tools.js"])
         vm.runInNewContext(
-            fs.readFileSync(path.join(__dirname, "../public/assets/js/editor", name), "utf8"),
+            fs.readFileSync(path.join(__dirname, "../html/assets/js/editor", name), "utf8"),
             context,
         );
     vm.runInNewContext(editorSource, context);

@@ -48,7 +48,7 @@ function namyu_complete_password_reset(string $token, string $password): bool
 }
 function namyu_request_password_reset(string $email): void
 {
-    $identifier = 'reset:' . hash('sha256', strtolower(trim($email)));
+    $identifier = 'reset:' . hash('sha256', trim($email));
     $ip = mb_substr((string) ($_SERVER['REMOTE_ADDR'] ?? ''), 0, 64);
     $db = namyu_db();
     $stmt = $db->prepare(
@@ -66,7 +66,7 @@ function namyu_request_password_reset(string $email): void
     if (!filter_var($base, FILTER_VALIDATE_URL) || parse_url($base, PHP_URL_SCHEME) !== 'https') {
         return;
     }
-    $stmt = $db->prepare('SELECT id,email FROM users WHERE email=? AND active=1');
+    $stmt = $db->prepare('SELECT id,email FROM users WHERE BINARY email=? AND active=1');
     $stmt->execute([trim($email)]);
     $user = $stmt->fetch();
     if (!$user || !filter_var($user['email'], FILTER_VALIDATE_EMAIL)) {

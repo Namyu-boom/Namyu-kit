@@ -4,7 +4,7 @@ services:
       context: .
       dockerfile: Dockerfile.preview
     ports:
-      - "8080:80"
+      - "127.0.0.1:8080:80"
     environment:
       NAMYU_DEMO_PROFILE: "true"
       NAMYU_DB_HOST: database
@@ -16,7 +16,7 @@ services:
       database:
         condition: service_healthy
     volumes:
-      - ./public:/var/www/html:ro
+      - ./html:/var/www/html:ro
       - ./app:/var/www/app:ro
       - ./data:/var/www/data
   database:

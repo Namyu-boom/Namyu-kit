@@ -46,7 +46,7 @@ docker compose -f compose.preview.yml up
 PHP로 직접 실행하려면 PDO MySQL·mbstring·GD 등 필요한 확장과 MariaDB 연결 설정을 먼저 준비해야 합니다.
 
 ```powershell
-php -S 127.0.0.1:8080 -t public public/router.php
+php -S 127.0.0.1:8080 -t html html/router.php
 ```
 
 ## 편집·운영 기준
@@ -92,7 +92,7 @@ php -S 127.0.0.1:8080 -t public public/router.php
 
 DB 백업에는 추가 항목·스탯·낚시 채팅 및 신규 테이블을 포함합니다. 복원 전 DB 사본은 `data/backups`에 저장합니다. `data/uploads`와 `data/attachments`는 별도로 백업합니다. 운영 DB·파일·설치 잠금·백업을 새 코드로 덮어쓰지 않습니다.
 
-외부 폰트 요청을 제거하고 폰트와 라이선스를 `public/assets/fonts`에 포함했습니다. 실제 호스팅에서는 HTTPS를 강제하며 localhost/127.0.0.1/::1 미리보기는 HTTP를 허용합니다. TLS가 프록시에서 종료되는 환경은 서버가 신뢰할 수 있는 HTTPS 상태를 전달하도록 설정해야 합니다.
+외부 폰트 요청을 제거하고 폰트와 라이선스를 `html/assets/fonts`에 포함했습니다. 실제 호스팅에서는 HTTPS를 강제하며 localhost/127.0.0.1/::1 미리보기는 HTTP를 허용합니다. TLS가 프록시에서 종료되는 환경은 서버가 신뢰할 수 있는 HTTPS 상태를 전달하도록 설정해야 합니다.
 
 검증과 후속 운영 확인은 [최신 작업 기록](WORK_LOG_2026-10-15.md)을 참고하세요.
 # 코드 블록과 푸터 편집

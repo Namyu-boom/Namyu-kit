@@ -27,11 +27,11 @@ function measure(selector) {
     const fonts=await page.locator('link[href*="/assets/css/core/fonts.css"]').first().getAttribute('href');
     const links=[...fixture.matchAll(/<link\b[^>]*href="([^\"]+)"[^>]*>/g)].map(match=>match[1]).filter(href=>href.startsWith('/assets/')&&href.includes('.css'));
     await page.setContent(fixture.replace(/<link\b[^>]*>/g,'').replace(/<script\b[\s\S]*?<\/script>/g,''));
-    for(const href of links)await page.addStyleTag({content:fs.readFileSync(path.join(root,'public',href.split('?')[0]),'utf8')});
+    for(const href of links)await page.addStyleTag({content:fs.readFileSync(path.join(root,'html',href.split('?')[0]),'utf8')});
     if(fonts)await page.addStyleTag({url:fonts});
     await page.evaluate(doc=>{const editor=document.querySelector('#page-editor');editor.dataset.document=JSON.stringify(doc.home);editor.dataset.commonDocument=JSON.stringify(doc.common);editor.dataset.pageKey='home';window.fetch=async()=>({ok:true,json:async()=>({ok:true})});},docs);
-    for (const file of ['editor-model.js','editor-tools.js']) await page.addScriptTag({content:fs.readFileSync(path.join(root,'public/assets/js/editor',file),'utf8')});
-        await page.addScriptTag({content:fs.readFileSync(path.join(root,'public/assets/js/editor/page-editor.js'),'utf8')});await page.evaluate(()=>document.fonts.ready);
+    for (const file of ['editor-model.js','editor-tools.js']) await page.addScriptTag({content:fs.readFileSync(path.join(root,'html/assets/js/editor',file),'utf8')});
+        await page.addScriptTag({content:fs.readFileSync(path.join(root,'html/assets/js/editor/page-editor.js'),'utf8')});await page.evaluate(()=>document.fonts.ready);
     const editorBlocks=await page.evaluate(measure,'.editor-canvas');
     for(const actual of publicBlocks){
         const expected=editorBlocks.find(block=>block.id===actual.id);assert(expected,'Public block not found in editor: '+actual.id);

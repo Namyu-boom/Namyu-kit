@@ -12,7 +12,7 @@ with zipfile.ZipFile(root / 'dist/namyu-kit-release.zip') as archive:
         path = PurePosixPath(name)
         if path.name == 'globals.properties' or name.endswith('/'):
             continue
-        if name.startswith('app/') or (name.startswith('public/') and name.endswith('.php')):
+        if name.startswith('app/') or (name.startswith('html/') and name.endswith('.php')):
             files[name] = base64.b64encode(archive.read(name)).decode('ascii')
 encoded = base64.b64encode(json.dumps(files).encode()).decode('ascii')
 driver = (root / 'tests/release-install-driver.php').read_text(encoding='utf-8').removeprefix('<?php')

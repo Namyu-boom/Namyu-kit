@@ -21,7 +21,7 @@ function namyu_serve_code_frame(): never
     header("Permissions-Policy: camera=(), microphone=(), geolocation=(), fullscreen=(), payment=(), usb=()");
     header("Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-scripts");
     echo '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;min-height:100%;box-sizing:border-box}*{box-sizing:border-box}</style></head><body><script>';
-    $publicRoot = dirname(__DIR__) . '/public';
+    $publicRoot = dirname(__DIR__) . '/html';
     if (!is_dir($publicRoot)) $publicRoot = (string) ($_SERVER['DOCUMENT_ROOT'] ?? '');
     $jquery = file_get_contents($publicRoot . '/assets/vendor/jquery/jquery-4.0.0.min.js');
     echo '(()=>{const s=document.createElement("script");s.textContent=atob("' . base64_encode($jquery) . '");document.head.append(s);})();';

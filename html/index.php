@@ -12,7 +12,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && $postLimit > 0 && (int) 
     exit();
 }
 if ((parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/') === '/code-frame') namyu_serve_code_frame();
-$isHttps = isset($_SERVER["HTTPS"]) && $_SERVER["HTTPS"] !== "off";
+$isHttps = namyu_is_https();
 $sessionLifetime = 60 * 60 * 12;
 ini_set("session.gc_maxlifetime", (string) $sessionLifetime);
 session_set_cookie_params([
@@ -27,7 +27,7 @@ $styleNonce = base64_encode(random_bytes(18));
 namyu_security_headers($styleNonce);
 $path = parse_url($_SERVER["REQUEST_URI"] ?? "/", PHP_URL_PATH) ?: "/";
 $path = rtrim($path, "/") ?: "/";
-if(is_file(namyu_data_path('restore.lock'))&&$path!=='/admin/backup') {
+if (namyu_is_restore_locked() && $path !== '/admin/backup') {
     http_response_code(503);header('Retry-After: 60');header('Cache-Control: no-store');exit('백업을 복원하고 있습니다. 잠시 후 다시 접속해 주세요.');
 }
 if ($path === "/install") {

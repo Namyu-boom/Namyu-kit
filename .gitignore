@@ -8,6 +8,7 @@ data/database.php
 data/attachments/
 data/backups/
 data/review-*.json
+data/*.json
 data/uploads/*
 !data/uploads/.gitkeep
 *.log

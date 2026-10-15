@@ -11,8 +11,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         $id = max(0, (int) ($_POST['user_id'] ?? 0));
         $action = (string) ($_POST['action'] ?? '');
+        $targetUser = $id > 0 ? namyu_user($id) : null;
+        $isOwnerOp = namyu_is_owner();
+
         if ($action === 'create') {
-            if ((string) ($_POST['password'] ?? '') !== (string) ($_POST['password_confirm'] ?? '')) {
+            if ((string) ($_POST['role'] ?? '') === 'owner' && !$isOwnerOp) {
+                $error = '총괄 관리자 권한은 총괄 관리자만 부여할 수 있습니다.';
+            } elseif ((string) ($_POST['password'] ?? '') !== (string) ($_POST['password_confirm'] ?? '')) {
                 $error = '비밀번호 확인이 일치하지 않습니다.';
             } else {
                 $createdId = namyu_create_user($_POST, (string) ($_POST['role'] ?? 'member'));
@@ -22,10 +27,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 $error = '회원 정보를 확인해 주세요. 아이디·이메일이 이미 사용 중일 수도 있습니다.';
             }
-        } elseif ($action === 'update' && namyu_update_user($id, $_POST, true)) {
-            namyu_redirect('/admin/members?edit=' . $id . '&saved=1');
-        } elseif ($action === 'password' && namyu_change_password($id, '', (string) ($_POST['password'] ?? ''), true)) {
-            namyu_redirect('/admin/members?edit=' . $id . '&saved=1');
+        } elseif ($action === 'update') {
+            if ($targetUser && (($targetUser['role'] === 'owner') || (($_POST['role'] ?? '') === 'owner')) && !$isOwnerOp) {
+                $error = '총괄 관리자 정보 및 권한은 총괄 관리자만 변경할 수 있습니다.';
+            } elseif (namyu_update_user($id, $_POST, true)) {
+                namyu_redirect('/admin/members?edit=' . $id . '&saved=1');
+            } else {
+                $error = '회원 정보를 저장하지 못했습니다. 마지막 활성 소유자는 해제하거나 정지할 수 없습니다.';
+            }
+        } elseif ($action === 'password') {
+            if ($targetUser && ($targetUser['role'] === 'owner') && !$isOwnerOp) {
+                $error = '총괄 관리자의 비밀번호는 총괄 관리자만 변경할 수 있습니다.';
+            } elseif (namyu_change_password($id, '', (string) ($_POST['password'] ?? ''), true)) {
+                namyu_redirect('/admin/members?edit=' . $id . '&saved=1');
+            } else {
+                $error = '비밀번호는 8자 이상, 72바이트 이하로 입력해 주세요.';
+            }
         } elseif ($action === 'wallet' && $id > 0) {
             namyu_admin_adjust_wallet($id, (int) ($_POST['delta'] ?? 0));
             namyu_audit('member.wallet', 'user', (string) $id, '재화 조정 ' . (int) ($_POST['delta'] ?? 0));
@@ -34,8 +51,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             namyu_audit('member.item', 'user', (string) $id, '아이템 조정');
             namyu_redirect('/admin/members?edit=' . $id . '&saved=1');
         } else {
-            $error =
-                $action === 'password' ? '비밀번호는 8자 이상, 72바이트 이하로 입력해 주세요.' : '회원 정보를 저장하지 못했습니다. 마지막 활성 소유자는 해제하거나 정지할 수 없습니다.';
+            $error = '요청을 처리하지 못했습니다.';
         }
     }
 }
@@ -196,7 +212,9 @@ $showDetail = $createMode || $editId > 0 || $_SERVER['REQUEST_METHOD'] === 'POST
                                 <select name="role">
                                     <option value="member">일반 회원</option>
                                     <option value="admin" <?= ($_POST['role'] ?? '') === 'admin' ? ' selected' : '' ?>>관리자</option>
+                                    <?php if ($isOwnerOp): ?>
                                     <option value="owner" <?= ($_POST['role'] ?? '') === 'owner' ? ' selected' : '' ?>>소유자</option>
+                                    <?php endif; ?>
                                 </select>
                             </label>
                             <label>
@@ -236,6 +254,17 @@ $showDetail = $createMode || $editId > 0 || $_SERVER['REQUEST_METHOD'] === 'POST
                             </div>
                             <a href="/admin/members" aria-label="선택 해제">×</a>
                         </div>
+                        <?php if ($selected['role'] === 'owner' && !$isOwnerOp): ?>
+                        <div class="admin-alert error">총괄 관리자(소유자) 계정의 정보 및 비밀번호는 총괄 관리자만 수정할 수 있습니다.</div>
+                        <div class="settings-form admin-detail-form">
+                            <label>표시 이름<input disabled value="<?= $escape($selected['displayName']) ?>" /></label>
+                            <label>이메일<input disabled value="<?= $escape($selected['email']) ?>" /></label>
+                            <div class="field-grid">
+                                <label>권한<input disabled value="소유자 (총괄 관리자)" /></label>
+                                <label>상태<input disabled value="<?= (int) $selected['active'] === 1 ? '활성' : '비활성' ?>" /></label>
+                            </div>
+                        </div>
+                        <?php else: ?>
                         <form method="post" class="settings-form admin-detail-form">
                             <input type="hidden" name="csrf_token" value="<?= $escape(namyu_csrf_token()) ?>" />
                             <input type="hidden" name="action" value="update" />
@@ -254,7 +283,9 @@ $showDetail = $createMode || $editId > 0 || $_SERVER['REQUEST_METHOD'] === 'POST
                                     <select name="role">
                                         <option value="member" <?= $selected['role'] === 'member' ? ' selected' : '' ?>>일반 회원</option>
                                         <option value="admin" <?= $selected['role'] === 'admin' ? ' selected' : '' ?>>관리자</option>
+                                        <?php if ($isOwnerOp): ?>
                                         <option value="owner" <?= $selected['role'] === 'owner' ? ' selected' : '' ?>>소유자</option>
+                                        <?php endif; ?>
                                     </select>
                                 </label>
                                 <label>
@@ -277,6 +308,7 @@ $showDetail = $createMode || $editId > 0 || $_SERVER['REQUEST_METHOD'] === 'POST
                             </label>
                             <button type="submit">비밀번호 변경</button>
                         </form>
+                        <?php endif; ?>
                         <form method="post" class="settings-form admin-detail-form">
                             <input type="hidden" name="csrf_token" value="<?= $escape(namyu_csrf_token()) ?>" />
                             <input type="hidden" name="action" value="wallet" />

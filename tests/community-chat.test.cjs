@@ -37,7 +37,7 @@ const { JSDOM } = require("../.review-tools/node_modules/jsdom");
         return { status: responseStatus, ok: responseStatus === 200, json: async () => ({ messages }) };
     };
     window.eval(
-        fs.readFileSync(path.join(__dirname, "../public/assets/js/feature/community-chat.js"), "utf8"),
+        fs.readFileSync(path.join(__dirname, "../html/assets/js/feature/community-chat.js"), "utf8"),
     );
     const settle = () => new Promise((resolve) => setImmediate(resolve));
     await settle();
