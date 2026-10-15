@@ -10,7 +10,7 @@ $color = static fn(mixed $value, string $fallback): string => namyu_color($value
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title><?= $escape($site['name'] ?? 'NAMYU') ?> · 홈</title>
-        <link rel="stylesheet" href="/assets/css/core/base.css?v=20261014-21" />
+        <link rel="stylesheet" href="/assets/css/core/base.css?v=20261015-3" />
         <link rel="stylesheet" href="/assets/css/feature/home.css" />
         <style nonce="<?= $escape($styleNonce) ?>">
             :root{--color-background:<?= $escape($color($theme['background'] ?? null, '#f0e9f5')) ?>;--color-surface:<?= $escape($color($theme['surface'] ?? null, '#ffffff')) ?>;--color-text:<?= $escape($color($theme['text'] ?? null, '#403747')) ?>;--color-muted:<?= $escape($color($theme['muted'] ?? null, '#786d7e')) ?>;--color-primary:<?= $escape($color($theme['primary'] ?? null, '#816d8e')) ?>;--color-primary-text:<?= $escape($color($theme['primaryText'] ?? null, '#ffffff')) ?>;--color-border:<?= $escape($color($theme['border'] ?? null, '#ded3e4')) ?>}

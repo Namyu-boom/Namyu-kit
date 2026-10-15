@@ -62,7 +62,7 @@ $items =
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>아이템 관리</title>
-        <link rel="stylesheet" href="/assets/css/core/base.css?v=20261014-21" />
+        <link rel="stylesheet" href="/assets/css/core/base.css?v=20261015-3" />
         <link rel="stylesheet" href="/assets/css/admin/admin.css?v=20261014-21" />
         <link rel="stylesheet" href="/assets/css/admin/admin-board-pages.css" />
     </head>
@@ -104,7 +104,7 @@ $items =
                         <article>
                             <div>
                                 <strong><?= $escape($row['name']) ?></strong>
-                                <span><?= $escape($row['categoryName'] ?? '기타') ?> · <?= (int) $row['price'] ?> · <?= $escape($row['status']) ?></span>
+                                <span><?= $escape($row['categoryName'] ?? '기타') ?> · 구매가 <?= (int) $row['price'] ?> · 판매가 <?= (int) $row['sell_price'] ?> · <?= $row['shop_enabled'] ? '상점 노출' : '상점 미노출' ?> · <?= $row['can_sell'] ? '판매 가능' : '판매 불가' ?> · <?= $row['can_gift'] ? '선물 가능' : '선물 불가' ?> · <?= $escape($row['status']) ?></span>
                             </div>
                             <a href="/admin/items?id=<?= (int) $row['id'] ?>">상세 보기</a>
                         </article>
@@ -117,7 +117,7 @@ $items =
                 <?php elseif($mode==='detail'): ?>
                 <section class="board-detail-section">
                     <h2><?= $escape($item['name']) ?></h2>
-                    <p><?= $escape($item['categoryName'] ?? '기타') ?> · 가격 <?= (int) $item['price'] ?></p>
+                    <p><?= $escape($item['categoryName'] ?? '기타') ?> · 구매가 <?= (int) $item['price'] ?> · 판매가 <?= (int) $item['sell_price'] ?></p>
                     <p><?= nl2br($escape($item['description'])) ?></p>
                     <?php if($item['imagePath']): ?>
                     <img class="board-detail-image" src="<?= $escape($item['imagePath']) ?>" alt="<?= $escape($item['name']) ?>" />
@@ -148,13 +148,21 @@ $items =
                         </select>
                     </label>
                     <label>
-                        가격
+                        상점 구매가
                         <input name="price" type="number" min="0" max="1000000000" value="<?= (int) ($item['price'] ?? 0) ?>" />
                     </label>
+                    <label>보유품 판매가<input name="sell_price" type="number" min="0" max="1000000000" value="<?= (int) ($item['sell_price'] ?? 0) ?>"></label>
+                    <?php foreach (['shop_enabled'=>'상점에 표시', 'can_sell'=>'보유품 판매 허용', 'can_gift'=>'다른 캐릭터에게 선물 허용'] as $field=>$label): ?>
+                    <label><?= $escape($label) ?><select name="<?= $escape($field) ?>"><option value="1" <?= ($item[$field] ?? ($field==='can_sell'?0:1)) ? 'selected' : '' ?>>허용</option><option value="0" <?= !($item[$field] ?? ($field==='can_sell'?0:1)) ? 'selected' : '' ?>>허용 안 함</option></select></label>
+                    <?php endforeach; ?>
+                    <label>사용 효과<select name="can_use"><option value="0" <?= empty($item['can_use'])?'selected':'' ?>>사용 불가</option><option value="1" <?= !empty($item['can_use'])?'selected':'' ?>>사용 시 1개 소모</option></select></label>
+                    <label>체력 증감량<input type="number" name="hp_effect" min="-10000" max="10000" value="<?= (int)($item['hp_effect']??0) ?>"></label>
+                    <label>마력 증감량<input type="number" name="mp_effect" min="-10000" max="10000" value="<?= (int)($item['mp_effect']??0) ?>"></label>
+                    <p>양수는 회복, 음수는 감소입니다. 현재 수치는 0~캐릭터 최대치로 제한합니다. 전투 중 사용은 한 턴을 소모합니다.</p>
                     <label>
-                        판매 상태
+                        공개 상태
                         <select name="status">
-                            <?php foreach(['published'=>'판매','draft'=>'초안','hidden'=>'숨김'] as $value=>$label): ?>
+                            <?php foreach(['published'=>'공개','draft'=>'초안','hidden'=>'숨김'] as $value=>$label): ?>
                             <option value="<?= $value ?>" <?= ($item['status'] ?? 'published') === $value ? ' selected' : '' ?>><?= $label ?></option>
                             <?php endforeach; ?>
                         </select>

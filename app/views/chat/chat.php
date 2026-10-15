@@ -12,7 +12,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !namyu_verify_csrf()) {
 } elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string) ($_POST['action'] ?? '');
     if ($action === 'room') {
-        $new = namyu_create_chat_room($_POST, (int) $user['id']);
+        $inviteIds = array_slice(array_unique(array_map('intval', (array)($_POST['invite_characters']??[]))),0,30);
+        $owners = [];
+        foreach ($inviteIds as $inviteId) { $invite = namyu_character($inviteId); if ($invite !== null && (int)$invite['ownerId']>0 && !namyu_user_blocked((int)$user['id'],(int)$invite['ownerId'])) $owners[]=(int)$invite['ownerId']; }
+        $roomInput = ['title'=>$_POST['title']??'', 'memberIds'=>implode(',',array_unique($owners))];
+        $new = namyu_create_chat_room($roomInput, (int) $user['id']);
         if ($new !== null) {
             namyu_redirect('/chat?room=' . $new);
         }
@@ -36,6 +40,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !namyu_verify_csrf()) {
     }
 }
 $rooms = namyu_chat_rooms((int) $user['id']);
+$inviteQuery=mb_substr(trim((string)($_GET['character_name']??'')),0,80);
+$inviteCharacters=namyu_character_search($inviteQuery,(int)$user['id']);
 $room = $roomId > 0 ? namyu_chat_room($roomId, (int) $user['id']) : null;
 $messages = $room !== null ? namyu_chat_messages((int) $room['id']) : [];
 if ($roomId > 0 && $room === null) {
@@ -49,10 +55,10 @@ if ($roomId > 0 && $room === null) {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>채팅 · <?= $escape($site['name'] ?? 'NAMYU') ?></title>
-        <link rel="stylesheet" href="/assets/css/core/base.css?v=20261014-21" />
-        <link rel="stylesheet" href="/assets/css/core/published-page.css?v=20261014-21" />
+        <link rel="stylesheet" href="/assets/css/core/base.css?v=20261015-3" />
+        <link rel="stylesheet" href="/assets/css/core/published-page.css?v=20261015-8" />
         <link rel="stylesheet" href="/assets/css/feature/chat.css?v=20261014-21" />
-        <script src="/assets/js/feature/community-chat.js?v=20261014-21" defer></script>
+        <script src="/assets/js/feature/community-chat.js?v=20261015-3" defer></script>
     </head>
     <body>
         <header class="published-header">
@@ -77,6 +83,7 @@ if ($roomId > 0 && $room === null) {
             <?php endif; ?>
             <section class="public-board-form">
                 <h2>새 채팅방</h2>
+                <form method="get"><label>초대할 캐릭터명<input name="character_name" maxlength="80" value="<?= $escape($inviteQuery) ?>"></label><button>캐릭터 검색</button></form>
                 <form method="post">
                     <input type="hidden" name="csrf_token" value="<?= $escape(namyu_csrf_token()) ?>" />
                     <input type="hidden" name="action" value="room" />
@@ -85,8 +92,8 @@ if ($roomId > 0 && $room === null) {
                         <input name="title" maxlength="160" required />
                     </label>
                     <label>
-                        초대 회원 ID
-                        <input name="memberIds" placeholder="예: 2,3" />
+                        초대할 캐릭터 (여러 명 선택 가능)
+                        <select name="invite_characters[]" multiple size="5"><?php foreach($inviteCharacters as $invite): ?><option value="<?= (int)$invite['id'] ?>"><?= $escape($invite['name']) ?> · #<?= (int)$invite['id'] ?></option><?php endforeach; ?></select>
                     </label>
                     <button type="submit">만들기</button>
                 </form>
@@ -94,7 +101,7 @@ if ($roomId > 0 && $room === null) {
             <div class="notice-list">
                 <?php foreach($rooms as $item): ?>
                 <a href="/chat?room=<?= (int) $item['id'] ?>">
-                    <strong><?= $escape($item['title']) ?></strong>
+                    <strong><?= $escape($item['title']) ?><?php if((int)($item['unreadCount']??0)>0): ?> · 안 읽음 <?= (int)$item['unreadCount'] ?><?php endif; ?></strong>
                     <time><?= $escape(mb_substr((string) ($item['lastMessage'] ?? ''), 0, 40)) ?></time>
                 </a>
                 <?php endforeach; ?>
@@ -105,7 +112,7 @@ if ($roomId > 0 && $room === null) {
                 <div class="fishing-chat-head">
                     <h1><?= $escape($room['title']) ?></h1>
                     <div class="chat-online" data-online>
-                        <?php foreach($chatOnline as $o): $on = $o['characterName'] ?: $o['displayName']; ?>
+                        <?php foreach($chatOnline as $o): $on = $o['characterName'] ?: '캐릭터 미등록'; ?>
                         <span class="chat-online-chip" title="<?= $escape($on) ?>">
                             <?php if(($o['characterImage']??'')!==''): ?><img src="<?= $escape($o['characterImage']) ?>" alt="" /><?php else: ?><i><?= $escape(mb_substr($on, 0, 1)) ?></i><?php endif; ?>
                             <?= $escape($on) ?>
@@ -126,7 +133,7 @@ if ($roomId > 0 && $room === null) {
                     </div>
                     <?php endforeach; ?>
                 </div>
-                <form method="post" class="chat-form">
+                <form method="post" class="chat-form" data-chat-send action="/api/chat/messages?room=<?= (int)$roomId ?>">
                     <input type="hidden" name="csrf_token" value="<?= $escape(namyu_csrf_token()) ?>" />
                     <input type="hidden" name="action" value="message" />
                     <input name="body" maxlength="5000" required placeholder="메시지를 입력하세요" autocomplete="off" />

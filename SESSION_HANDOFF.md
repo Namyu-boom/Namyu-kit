@@ -1,6 +1,12 @@
+## 2026-10-15 최신 인수인계
+
+이하 10월 14일 내용은 이전 기록입니다. 현재 구현과 검증 상태는 WORK_LOG_2026-10-15.md와 REMAINING_WORK_2026-10-15.md를 우선합니다. 편집기 저장은 초안이며 공개하기가 별도입니다. 초안에 revision 충돌 검사가 있으므로 클라이언트는 응답 revision을 갱신해야 합니다. model/tools 스크립트를 page-editor.js보다 먼저 로드합니다.
+
+새 앱 모듈: page-design.php, markdown.php, extensions.php, attachments.php, password-reset.php. 새 테스트: session-review.php, session-browser.test.cjs, fishing-chat.test.cjs. 기존 회귀 테스트의 경로와 API/DOM 계약은 최신 폴더 구조로 갱신했습니다.
+
 # NAMYU KIT 세션 인수인계
 
-갱신일: 2026-10-14 (Asia/Seoul).
+갱신일: 2026-10-15 (Asia/Seoul).
 
 ## 목표와 현재 기반
 

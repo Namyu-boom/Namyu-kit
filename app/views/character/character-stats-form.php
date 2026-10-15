@@ -6,10 +6,13 @@ if ($statList !== []):
 ?>
 <fieldset class="character-stats-fieldset">
     <legend>스탯</legend>
+    <?php $statTotalLimit = namyu_character_stat_total(); if ($statTotalLimit > 0): ?>
+    <p class="stat-budget">총 배분 가능 포인트: <strong><?= $statTotalLimit ?></strong> <small>(초과하면 저장되지 않습니다)</small></p>
+    <?php endif; ?>
     <?php foreach ($statList as $stat):
         $statMin = (int) ($stat['min'] ?? 0);
         $statMax = max($statMin + 1, (int) ($stat['max'] ?? 100));
-        $statValue = $statValues[$stat['key']] ?? $statMin;
+        $statValue = $statValues[$stat['key']] ?? $stat['default'] ?? $statMin;
     ?>
     <label class="full">
         <?= $escape($stat['label']) ?> <small>(<?= $statMin ?>~<?= $statMax ?>)</small>

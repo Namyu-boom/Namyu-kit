@@ -5,6 +5,7 @@
     const online = document.querySelector('[data-online]');
     let signature = '';
     let stopped = false;
+    let lastRead = 0;
     const element = (tag, text, className) => {
         const node = document.createElement(tag);
         if (text !== undefined) node.textContent = text;
@@ -32,7 +33,8 @@
     };
     const render = (messages) => {
         const next = JSON.stringify(messages);
-        if (next === signature || list.contains(document.activeElement)) return;
+        if (next === signature) return true;
+        if (list.contains(document.activeElement)) return false;
         const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 60;
         const position = list.scrollTop;
         const fragment = document.createDocumentFragment();
@@ -53,7 +55,13 @@
             reason.setAttribute('aria-label', '신고 사유');
             const button = element('button', '신고');
             button.type = 'submit';
-            form.append(hidden('csrf_token', list.dataset.csrf), hidden('action', 'report'), hidden('message_id', message.id), reason, button);
+            form.append(
+                hidden('csrf_token', list.dataset.csrf),
+                hidden('action', 'report'),
+                hidden('message_id', message.id),
+                reason,
+                button,
+            );
             details.append(element('summary', '신고'), form);
             bubble.append(details);
             row.append(avatar(message), bubble);
@@ -63,6 +71,7 @@
         list.replaceChildren(fragment);
         signature = next;
         list.scrollTop = nearBottom ? list.scrollHeight : position;
+        return true;
     };
     const renderOnline = (people) => {
         if (!online || !Array.isArray(people)) return;
@@ -86,7 +95,10 @@
         if (stopped) return;
         if (!document.hidden) {
             try {
-                const response = await fetch(`/api/chat/messages?room=${encodeURIComponent(list.dataset.room)}`, { cache: 'no-store' });
+                const response = await fetch(
+                    `/api/chat/messages?room=${encodeURIComponent(list.dataset.room)}`,
+                    { cache: 'no-store' },
+                );
                 if (response.status === 401 || response.status === 403) {
                     stopped = true;
                     if (status) status.textContent = '로그인 또는 채팅방 참여 상태를 확인해 주세요.';
@@ -94,8 +106,23 @@
                 }
                 if (!response.ok) throw new Error('poll failed');
                 const data = await response.json();
-                render(data.messages);
+                const rendered = render(data.messages);
                 renderOnline(data.online);
+                const latest = data.messages.at(-1)?.id || 0;
+                if (rendered && list.dataset.csrf && latest > lastRead && !document.hidden) {
+                    const read = await fetch(
+                        `/api/chat/messages?room=${encodeURIComponent(list.dataset.room)}`,
+                        {
+                            method: 'POST',
+                            body: new URLSearchParams({
+                                csrf_token: list.dataset.csrf,
+                                action: 'read',
+                                message_id: String(latest),
+                            }),
+                        },
+                    );
+                    if (read.ok) lastRead = latest;
+                }
                 if (status) status.textContent = '3초마다 새 메시지를 확인합니다.';
             } catch {
                 if (status) status.textContent = '연결을 다시 확인하고 있습니다.';
@@ -104,5 +131,27 @@
         if (!stopped) window.setTimeout(poll, 3000);
     };
     list.scrollTop = list.scrollHeight;
+    const form = document.querySelector('[data-chat-send]');
+    if (form)
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const button = form.querySelector('button'),
+                input = form.querySelector('[name="body"]');
+            if (button.disabled || !input.value.trim()) return;
+            button.disabled = true;
+            const sent = input.value;
+            try {
+                const response = await fetch(form.action, { method: 'POST', body: new FormData(form) }),
+                    data = await response.json();
+                if (!response.ok) throw new Error(data.error || '전송하지 못했습니다.');
+                if (input.value === sent) input.value = '';
+                render(data.messages);
+                renderOnline(data.online);
+            } catch (error) {
+                if (status) status.textContent = error.message;
+            } finally {
+                button.disabled = false;
+            }
+        });
     poll();
 })();

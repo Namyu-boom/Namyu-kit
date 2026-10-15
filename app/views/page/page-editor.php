@@ -4,8 +4,17 @@ if (!namyu_is_admin()) {
     namyu_redirect('/admin');
 }
 $pages = namyu_editable_pages();
+$requestedPage = (string) ($_GET['page'] ?? ($_POST['page_key'] ?? 'home'));
+if (!isset($pages[$requestedPage])) {
+    http_response_code(404);
+    exit('편집할 페이지가 없습니다.');
+}
 $pageKey = namyu_page_key((string) ($_GET['page'] ?? ($_POST['page_key'] ?? 'home')));
 $pageMeta = $pages[$pageKey];
+$templateSource = namyu_template_source($pageKey);
+foreach (namyu_menu_templates() as $entry) {
+    if (($entry['pageKey'] ?? '') === $pageKey) $templateSource = namyu_template_source((string) ($entry['sourceTemplateKey'] ?? $pageKey));
+}
 $error = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!namyu_verify_csrf()) {
@@ -17,12 +26,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $validated['canvas']['hideCommon'] = false;
         }
         if ($validated === null) {
-            $error = '페이지 데이터 형식이 올바르지 않습니다.';
-        } elseif (!namyu_save_page_document($pageKey, $validated)) {
-            $error = '페이지를 저장하지 못했습니다.';
+            $error = '페이지 데이터 또는 숫자 범위가 올바르지 않습니다. 너비 1~10000px, 높이 1~20000px, 캔버스 높이 480~20000px, 글자 크기 10~160px를 확인해 주세요.';
+        } elseif (
+            ($revision = namyu_save_draft(
+                $pageKey,
+                $validated,
+                (string) ($_POST['revision'] ?? ''),
+                ($_POST['publish'] ?? '') === '1',
+            )) === null
+        ) {
+            $error = '다른 편집 화면에서 변경되었습니다. 입력을 보관한 뒤 새로고침해 주세요.';
         } else {
             header('Content-Type: application/json; charset=UTF-8');
-            echo json_encode(['ok' => true], JSON_UNESCAPED_UNICODE);
+            echo json_encode(['ok' => true, 'revision' => $revision], JSON_UNESCAPED_UNICODE);
             exit();
         }
     }
@@ -33,13 +49,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit();
     }
 }
-$document = namyu_page_document($pageKey);
+$document = namyu_page_draft($pageKey);
 $escape = static fn(mixed $value): string => namyu_escape($value);
 $basicPageKeys = ['intro', 'home', 'guide'];
 $basicPages = array_intersect_key($pages, array_flip($basicPageKeys));
 $globalPages = array_filter($pages, static fn(array $meta): bool => ($meta['kind'] ?? '') === 'global');
 $menuPages = array_filter($pages, static fn(array $meta): bool => ($meta['kind'] ?? '') === 'menu-template');
-$templatePages = array_filter($pages, static fn(array $meta): bool => ($meta['kind'] ?? 'template') === 'template');
+$templatePages = array_filter(
+    $pages,
+    static fn(array $meta): bool => ($meta['kind'] ?? 'template') === 'template',
+);
 $customPages = array_filter($pages, static fn(array $meta): bool => ($meta['kind'] ?? '') === 'custom');
 $templateFunctions = namyu_template_functions($pageKey);
 ?>
@@ -49,11 +68,11 @@ $templateFunctions = namyu_template_functions($pageKey);
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>페이지 편집 · NAMYU KIT</title>
-        <link rel="stylesheet" href="/assets/css/core/base.css?v=20261014-21" />
-        <link rel="stylesheet" href="/assets/css/core/published-page.css?v=20261014-21" />
+        <link rel="stylesheet" href="/assets/css/core/base.css?v=20261015-3" />
+        <link rel="stylesheet" href="/assets/css/core/published-page.css?v=20261015-8" />
         <link rel="stylesheet" href="/assets/css/editor/page-editor.css?v=20261014-21" />
-        <link rel="stylesheet" href="/assets/css/editor/page-editor-extra.css?v=20261014-21" />
-        <link rel="stylesheet" href="/assets/css/editor/page-editor-navigation.css?v=20261014-2" />
+        <link rel="stylesheet" href="/assets/css/editor/page-editor-extra.css?v=20261015-8" />
+        <link rel="stylesheet" href="/assets/css/editor/page-editor-navigation.css?v=20261015-6" />
         <script src="/assets/js/common/space-effects.js?v=20261014-21" defer></script>
     </head>
     <body class="editor-page">
@@ -61,11 +80,22 @@ $templateFunctions = namyu_template_functions($pageKey);
             class="editor-shell"
             id="page-editor"
             data-page-key="<?= $escape($pageKey) ?>"
+            data-template-source="<?= $escape($templateSource) ?>"
+            data-revision="<?= $escape(namyu_draft_revision($pageKey)) ?>"
             data-common-enabled="<?= $site['header']['commonEnabled'] ?? true ? '1' : '0' ?>"
-            data-document="<?= $escape(json_encode($document, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?>"
-            data-common-document="<?= $escape(json_encode(namyu_page_document('common-header'), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?>"
+            data-document="<?= $escape(
+                json_encode($document, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            ) ?>"
+            data-common-document="<?= $escape(
+                json_encode(
+                    namyu_page_document('common-header'),
+                    JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES,
+                ),
+            ) ?>"
             data-pages="<?= $escape(json_encode($pages, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?>"
-            data-functions="<?= $escape(json_encode($templateFunctions, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?>"
+            data-functions="<?= $escape(
+                json_encode($templateFunctions, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            ) ?>"
             data-menu-html="<?= $escape(namyu_public_menu_html($site['header']['menu'] ?? [])) ?>"
             data-csrf="<?= $escape(namyu_csrf_token()) ?>"
         >
@@ -76,46 +106,58 @@ $templateFunctions = namyu_template_functions($pageKey);
                     <span id="save-state">저장됨</span>
                 </div>
                 <div class="editor-actions">
-                    <?php if($pageKey!=='common-header'): ?>
+                    <?php if ($pageKey !== 'common-header'): ?>
                     <a class="editor-history-link" href="/admin/pages/?page=common-header">공통 요소 편집</a>
                     <?php endif; ?>
-                    <a class="editor-history-link" href="/admin/page-revisions?page=<?= $escape($pageKey) ?>">이력</a>
+                    <a class="editor-history-link" href="/admin/page-revisions?page=<?= $escape(
+                        $pageKey,
+                    ) ?>">이력</a>
                     <button type="button" data-action="undo">실행 취소</button>
                     <button type="button" data-action="redo">다시 실행</button>
-                    <button class="primary" type="button" data-action="save">저장</button>
+                    <button class="primary" type="button" data-action="publish">공개하기</button>
                 </div>
             </header>
             <aside class="editor-library">
                 <h2>편집할 화면 선택</h2>
                 <select class="page-picker" aria-label="편집할 화면 선택">
                     <optgroup label="기본 페이지">
-                        <?php foreach($basicPages as $key=>$meta): ?>
-                        <option value="<?= $escape($key) ?>" <?= $key === $pageKey ? ' selected' : '' ?>><?= $escape($meta['label']) ?> · <?= $escape($meta['path']) ?></option>
+                        <?php foreach ($basicPages as $key => $meta): ?>
+                        <option value="<?= $escape($key) ?>" <?= $key === $pageKey
+    ? ' selected'
+    : '' ?>><?= $escape($meta['label']) ?> · <?= $escape($meta['path']) ?></option>
                         <?php endforeach; ?>
                     </optgroup>
                     <optgroup label="공통 요소">
-                        <?php foreach($globalPages as $key=>$meta): ?>
-                        <option value="<?= $escape($key) ?>" <?= $key === $pageKey ? ' selected' : '' ?>><?= $escape($meta['label']) ?> · 모든 공개 페이지</option>
+                        <?php foreach ($globalPages as $key => $meta): ?>
+                        <option value="<?= $escape($key) ?>" <?= $key === $pageKey
+    ? ' selected'
+    : '' ?>><?= $escape($meta['label']) ?> · 모든 공개 페이지</option>
                         <?php endforeach; ?>
                     </optgroup>
-                    <?php if($templatePages): ?>
+                    <?php if ($templatePages): ?>
                     <optgroup label="기능 템플릿">
-                        <?php foreach($templatePages as $key=>$meta): ?>
-                        <option value="<?= $escape($key) ?>" <?= $key === $pageKey ? ' selected' : '' ?>><?= $escape($meta['label']) ?></option>
+                        <?php foreach ($templatePages as $key => $meta): ?>
+                        <option value="<?= $escape($key) ?>" <?= $key === $pageKey
+    ? ' selected'
+    : '' ?>><?= $escape($meta['label']) ?></option>
                         <?php endforeach; ?>
                     </optgroup>
                     <?php endif; ?>
-                    <?php if($menuPages): ?>
+                    <?php if ($menuPages): ?>
                     <optgroup label="메뉴별 템플릿">
-                        <?php foreach($menuPages as $key=>$meta): ?>
-                        <option value="<?= $escape($key) ?>" <?= $key === $pageKey ? ' selected' : '' ?>><?= $escape($meta['label']) ?></option>
+                        <?php foreach ($menuPages as $key => $meta): ?>
+                        <option value="<?= $escape($key) ?>" <?= $key === $pageKey
+    ? ' selected'
+    : '' ?>><?= $escape($meta['label']) ?></option>
                         <?php endforeach; ?>
                     </optgroup>
                     <?php endif; ?>
-                    <?php if($customPages): ?>
+                    <?php if ($customPages): ?>
                     <optgroup label="직접 만든 페이지">
-                        <?php foreach($customPages as $key=>$meta): ?>
-                        <option value="<?= $escape($key) ?>" <?= $key === $pageKey ? ' selected' : '' ?>><?= $escape($meta['label']) ?></option>
+                        <?php foreach ($customPages as $key => $meta): ?>
+                        <option value="<?= $escape($key) ?>" <?= $key === $pageKey
+    ? ' selected'
+    : '' ?>><?= $escape($meta['label']) ?></option>
                         <?php endforeach; ?>
                     </optgroup>
                     <?php endif; ?>
@@ -124,10 +166,16 @@ $templateFunctions = namyu_template_functions($pageKey);
                     공통 화면 요소는 모든 공개 페이지 위에 표시됩니다. 이 편집기에서 선택해 바로 수정하세요.
                 </p>
                 <a class="template-path" href="/admin/menus">메뉴 관리</a>
-                <small class="template-path">현재 화면: <?= $escape($pageMeta['label']) ?> · <?= $escape($pageMeta['path']) ?></small>
+                <small class="template-path">현재 화면: <?= $escape($pageMeta['label']) ?> · <?= $escape(
+     $pageMeta['path'],
+ ) ?></small>
                 <h2>블록 추가</h2>
                 <p>블록을 누르면 캔버스에 추가됩니다.</p>
                 <div class="block-buttons">
+                    <?php if (str_starts_with($templateSource, 'board-')): ?>
+                    <button data-add="board-region">▤<span>게시글 영역</span></button>
+                    <?php endif; ?>
+                    <button data-add="code">&lt;/&gt;<span>HTML / CSS / JS</span></button>
                     <button data-add="text">
                         T
                         <span>텍스트</span>
@@ -170,13 +218,14 @@ $templateFunctions = namyu_template_functions($pageKey);
                     </label>
                     <label>
                         캔버스 높이
-                        <input id="canvas-height" type="number" min="480" step="1" />
+                        <input id="canvas-height" type="number" min="480" max="20000" step="1" />
                         px
                     </label>
                     <label>
                         배치
                         <select id="layout-mode">
                             <option value="free">자유 배치</option>
+                            <option value="grid">그리드</option>
                         </select>
                     </label>
                     <label>
@@ -215,11 +264,11 @@ $templateFunctions = namyu_template_functions($pageKey);
                         </label>
                         <label>
                             너비
-                            <input id="prop-width" type="number" min="40" />
+                            <input id="prop-width" type="number" min="1" max="10000" />
                         </label>
                         <label>
                             높이
-                            <input id="prop-height" type="number" min="40" />
+                            <input id="prop-height" type="number" min="1" max="20000" />
                         </label>
                     </div>
                     <label>
@@ -268,6 +317,8 @@ $templateFunctions = namyu_template_functions($pageKey);
                 </section>
             </aside>
         </div>
-        <script src="/assets/js/editor/page-editor.js?v=20261014-21" defer></script>
+        <script src="/assets/js/editor/editor-model.js?v=20261015-7" defer></script>
+        <script src="/assets/js/editor/editor-tools.js?v=20261015-7" defer></script>
+        <script src="/assets/js/editor/page-editor.js?v=20261015-11" defer></script>
     </body>
 </html>

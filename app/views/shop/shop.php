@@ -17,7 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = '구매할 수 없습니다. 재화와 상품 상태를 확인해 주세요.';
     }
 }
-$items = namyu_items(false);
+$items = array_values(array_filter(namyu_items(false), static fn(array $item): bool => (bool) $item['shop_enabled']));
 $balance = $user !== null ? namyu_wallet((int) $user['id']) : 0;
 $currencyName = namyu_currency_name();
 $categories = namyu_item_categories();
@@ -34,8 +34,8 @@ if ($categoryFilter) {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>상점 · <?= $escape($site['name'] ?? 'NAMYU') ?></title>
-        <link rel="stylesheet" href="/assets/css/core/base.css?v=20261014-21" />
-        <link rel="stylesheet" href="/assets/css/core/published-page.css?v=20261014-21" />
+        <link rel="stylesheet" href="/assets/css/core/base.css?v=20261015-3" />
+        <link rel="stylesheet" href="/assets/css/core/published-page.css?v=20261015-8" />
     </head>
     <body>
         <header class="published-header">
@@ -52,6 +52,7 @@ if ($categoryFilter) {
             <a href="/mypage">마이페이지</a>
         </header>
         <main class="notice-shell">
+            <?php if ($user !== null) namyu_render_inventory_selector((int)$user['id']); ?>
             <header class="notice-heading">
                 <p>상점</p>
                 <h1>상점</h1>

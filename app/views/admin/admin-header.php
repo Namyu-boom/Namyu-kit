@@ -88,7 +88,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>공통 헤더 템플릿 · NAMYU KIT</title>
-        <link rel="stylesheet" href="/assets/css/core/base.css?v=20261014-21" />
+        <link rel="stylesheet" href="/assets/css/core/base.css?v=20261015-3" />
         <link rel="stylesheet" href="/assets/css/admin/admin.css?v=20261014-21" />
         <link rel="stylesheet" href="/assets/css/admin/admin-header-template.css?v=20261012-1" />
         <script src="/assets/js/admin/admin-header-template.js?v=20261012-1" defer></script>

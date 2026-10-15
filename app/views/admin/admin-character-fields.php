@@ -7,7 +7,7 @@ $escape = static fn(mixed $value): string => namyu_escape($value);
 $error = '';
 $config = namyu_site_config();
 $fields = namyu_character_fields();
-$editKey = (string) ($_GET['edit'] ?? '');
+$editKey = (string) ($_POST['edit_key'] ?? ($_GET['edit'] ?? ''));
 $editing = null;
 foreach ($fields as $field) {
     if ($field['key'] === $editKey) {
@@ -74,7 +74,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>캐릭터 항목 설정</title>
-        <link rel="stylesheet" href="/assets/css/core/base.css?v=20261014-21" />
+        <link rel="stylesheet" href="/assets/css/core/base.css?v=20261015-3" />
         <link rel="stylesheet" href="/assets/css/admin/admin.css?v=20261014-21" />
     </head>
     <body class="admin-page">
@@ -94,6 +94,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <form class="settings-form" method="post">
                     <input type="hidden" name="csrf_token" value="<?= $escape(namyu_csrf_token()) ?>" />
                     <input type="hidden" name="action" value="save" />
+                    <input type="hidden" name="edit_key" value="<?= $escape($editing['key'] ?? '') ?>" />
                     <label>
                         항목 이름
                         <input name="label" maxlength="80" required value="<?= $escape($_POST['label'] ?? ($editing['label'] ?? '')) ?>" />

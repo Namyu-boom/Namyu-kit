@@ -60,11 +60,11 @@ if (is_array($result)) {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>낚시 · <?= $escape($site['name'] ?? 'NAMYU') ?></title>
-        <link rel="stylesheet" href="/assets/css/core/base.css?v=20261014-21" />
-        <link rel="stylesheet" href="/assets/css/core/published-page.css?v=20261014-21" />
+        <link rel="stylesheet" href="/assets/css/core/base.css?v=20261015-3" />
+        <link rel="stylesheet" href="/assets/css/core/published-page.css?v=20261015-8" />
         <link rel="stylesheet" href="/assets/css/feature/fishing.css?v=20261014-21" />
         <script src="/assets/js/feature/fishing.js?v=20261014-21" defer></script>
-        <script src="/assets/js/feature/fishing-chat.js?v=20261014-21" defer></script>
+        <script src="/assets/js/feature/fishing-chat.js?v=20261015-3" defer></script>
     </head>
     <body>
         <header class="published-header">
@@ -80,6 +80,7 @@ if (is_array($result)) {
             <a href="/mypage">마이페이지</a>
         </header>
         <main class="notice-shell">
+            <?php if ($user !== null) namyu_render_inventory_selector((int)$user['id']); ?>
             <?php if($selectedSpot!==null): ?>
             <header class="notice-heading">
                 <p><a href="/fishing">← 낚시터 목록</a></p>
@@ -145,7 +146,7 @@ if (is_array($result)) {
                 <div class="fishing-chat-head">
                     <h2>낚시터 채팅</h2>
                     <div class="chat-online" data-online>
-                        <?php foreach($online as $o): $on = $o['characterName'] ?: $o['displayName']; ?>
+                        <?php foreach($online as $o): $on = $o['characterName'] ?: '캐릭터 미등록'; ?>
                         <span class="chat-online-chip" title="<?= $escape($on) ?>">
                             <?php if(($o['characterImage']??'')!==''): ?><img src="<?= $escape($o['characterImage']) ?>" alt="" /><?php else: ?><i><?= $escape(mb_substr($on, 0, 1)) ?></i><?php endif; ?>
                             <?= $escape($on) ?>

@@ -11,6 +11,11 @@
     const form = root.querySelector('[data-chat-form]');
     let last = Number(root.dataset.last) || 0;
     let busy = false;
+    let stopped = false,
+        sending = false;
+    const status = document.createElement('p');
+    status.setAttribute('role', 'status');
+    root.append(status);
 
     const avatar = (msg) => {
         const span = document.createElement('span');
@@ -75,6 +80,7 @@
                     last = m.id;
                 }
             });
+            while (log.children.length > 200) log.firstElementChild.remove();
             log.scrollTop = log.scrollHeight;
         }
         if (data.online) {
@@ -82,14 +88,25 @@
         }
     };
     const poll = () => {
-        if (busy) {
+        if (busy || stopped || document.hidden) {
             return;
         }
         busy = true;
-        fetch(`${pollUrl}?spot=${encodeURIComponent(spot)}&after=${last}`, { headers: { Accept: 'application/json' } })
-            .then((r) => r.json())
+        fetch(`${pollUrl}?spot=${encodeURIComponent(spot)}&after=${last}`, {
+            headers: { Accept: 'application/json' },
+        })
+            .then((r) => {
+                if (r.status === 401 || r.status === 403) {
+                    stopped = true;
+                    status.textContent = '로그인 또는 낚시터 접근 상태를 확인해 주세요.';
+                }
+                if (!r.ok) throw new Error('poll failed');
+                return r.json();
+            })
             .then(apply)
-            .catch(() => {})
+            .catch(() => {
+                if (!stopped) status.textContent = '연결을 다시 확인하고 있습니다.';
+            })
             .finally(() => {
                 busy = false;
             });
@@ -98,16 +115,27 @@
         form.addEventListener('submit', (event) => {
             event.preventDefault();
             const input = form.querySelector('input[name="body"]');
-            if (!input || !input.value.trim()) {
+            if (!input || !input.value.trim() || sending || stopped) {
                 return;
             }
+            sending = true;
+            const sent = input.value;
             fetch(form.getAttribute('action'), { method: 'POST', body: new FormData(form) })
-                .then((r) => r.json())
+                .then((r) => {
+                    if (!r.ok) throw new Error('send failed');
+                    return r.json();
+                })
                 .then((data) => {
-                    input.value = '';
+                    if (input.value === sent) input.value = '';
+                    status.textContent = '';
                     apply(data);
                 })
-                .catch(() => {});
+                .catch(() => {
+                    status.textContent = '전송하지 못했습니다. 입력한 내용은 유지됩니다.';
+                })
+                .finally(() => {
+                    sending = false;
+                });
         });
     }
     log.scrollTop = log.scrollHeight;

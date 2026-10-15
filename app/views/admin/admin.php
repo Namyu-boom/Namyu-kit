@@ -6,7 +6,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!namyu_verify_csrf()) {
         $error = '요청이 만료되었습니다. 다시 시도해 주세요.';
     } elseif (($_POST['action'] ?? '') === 'login') {
-        $user = namyu_authenticate_user((string) ($_POST['identifier'] ?? ''), (string) ($_POST['password'] ?? ''));
+        $user = namyu_authenticate_user(
+            (string) ($_POST['identifier'] ?? ''),
+            (string) ($_POST['password'] ?? ''),
+        );
         if ($user !== null && in_array((string) ($user['role'] ?? 'member'), ['admin', 'owner'], true)) {
             namyu_login_user($user, ($_POST['remember'] ?? '') === '1');
             namyu_redirect('/admin');
@@ -24,15 +27,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $next['description'] = mb_substr(trim((string) ($_POST['description'] ?? '')), 0, 120);
         $next['notice'] = mb_substr(trim((string) ($_POST['notice'] ?? '')), 0, 300);
         $next['currencyName'] = mb_substr(trim((string) ($_POST['currencyName'] ?? '')), 0, 20);
-        foreach (['background', 'surface', 'text', 'muted', 'primary', 'primaryText', 'border'] as $key) {
-            $next['theme'][$key] = namyu_color($_POST[$key] ?? '', (string) ($site['theme'][$key] ?? '#000000'));
+        $publicUrl = rtrim(trim((string) ($_POST['publicUrl'] ?? '')), '/');
+        if (
+            $publicUrl !== '' &&
+            (!filter_var($publicUrl, FILTER_VALIDATE_URL) ||
+                parse_url($publicUrl, PHP_URL_SCHEME) !== 'https')
+        ) {
+            $error = '공개 주소는 https://로 시작하는 주소를 입력해 주세요.';
         }
-        if ($next['name'] === '' || $next['description'] === '') {
+        $next['publicUrl'] = $publicUrl;
+        foreach (['background', 'surface', 'text', 'muted', 'primary', 'primaryText', 'border'] as $key) {
+            $next['theme'][$key] = namyu_color(
+                $_POST[$key] ?? '',
+                (string) ($site['theme'][$key] ?? '#000000'),
+            );
+        }
+        if ($error === '' && ($next['name'] === '' || $next['description'] === '')) {
             $error = '사이트 이름과 소개 문구를 입력해 주세요.';
-        } elseif (namyu_save_site_config($next)) {
+        } elseif ($error === '' && namyu_save_site_config($next)) {
             namyu_audit('site.update', 'settings', 'site', '기본 디자인 설정 변경');
             namyu_redirect('/admin?saved=1');
-        } else {
+        } elseif ($error === '') {
             $error = '설정을 저장하지 못했습니다. data 폴더 쓰기 권한을 확인해 주세요.';
         }
     }
@@ -74,11 +89,11 @@ if (namyu_is_admin()) {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>관리자 · <?= $escape($site['name'] ?? 'NAMYU') ?></title>
-        <link rel="stylesheet" href="/assets/css/core/base.css?v=20261014-21" />
+        <link rel="stylesheet" href="/assets/css/core/base.css?v=20261015-3" />
         <link rel="stylesheet" href="/assets/css/admin/admin.css?v=20261014-21" />
     </head>
     <body class="admin-page">
-        <?php if(!namyu_is_admin()): ?>
+        <?php if (!namyu_is_admin()): ?>
         <main class="admin-login">
             <a class="admin-brand" href="/">NAMYU KIT</a>
             <form method="post">
@@ -86,7 +101,7 @@ if (namyu_is_admin()) {
                 <input type="hidden" name="action" value="login" />
                 <h1>관리자 로그인</h1>
                 <p>관리자 권한이 있는 회원 계정으로 로그인해 주세요.</p>
-                <?php if($error!==''): ?>
+                <?php if ($error !== ''): ?>
                 <div class="admin-alert error"><?= $escape($error) ?></div>
                 <?php endif; ?>
                 <label>
@@ -133,10 +148,10 @@ if (namyu_is_admin()) {
                     </div>
                     <a href="/home" target="_blank" rel="noopener">홈 보기</a>
                 </header>
-                <?php if($success): ?>
+                <?php if ($success): ?>
                 <div class="admin-alert success">설정을 저장했습니다.</div>
                 <?php endif; ?>
-                <?php if($error!==''): ?>
+                <?php if ($error !== ''): ?>
                 <div class="admin-alert error"><?= $escape($error) ?></div>
                 <?php endif; ?>
                 <section class="admin-dashboard">
@@ -177,19 +192,33 @@ if (namyu_is_admin()) {
                         <div class="field-grid">
                             <label>
                                 사이트 이름
-                                <input name="name" maxlength="40" required value="<?= $escape($site['name'] ?? '') ?>" />
+                                <input name="name" maxlength="40" required value="<?= $escape(
+                                    $site['name'] ?? '',
+                                ) ?>" />
                             </label>
                             <label>
                                 소개 문구
-                                <input name="description" maxlength="120" required value="<?= $escape($site['description'] ?? '') ?>" />
+                                <input name="description" maxlength="120" required value="<?= $escape(
+                                    $site['description'] ?? '',
+                                ) ?>" />
                             </label>
                             <label>
                                 재화 이름
-                                <input name="currencyName" maxlength="20" placeholder="예: 코인, 포인트, 골드" value="<?= $escape($site['currencyName'] ?? '') ?>" />
+                                <input name="currencyName" maxlength="20" placeholder="예: 코인, 포인트, 골드" value="<?= $escape(
+                                    $site['currencyName'] ?? '',
+                                ) ?>" />
+                            </label>
+                            <label class="full">
+                                공개 사이트 주소 (비밀번호 재설정용)
+                                <input name="publicUrl" type="url" placeholder="https://example.com" value="<?= $escape(
+                                    $site['publicUrl'] ?? '',
+                                ) ?>">
                             </label>
                             <label class="full">
                                 안내 문구
-                                <textarea name="notice" maxlength="300" rows="3"><?= $escape($site['notice'] ?? '') ?></textarea>
+                                <textarea name="notice" maxlength="300" rows="3"><?= $escape(
+                                    $site['notice'] ?? '',
+                                ) ?></textarea>
                             </label>
                         </div>
                     </section>
@@ -197,10 +226,23 @@ if (namyu_is_admin()) {
                         <h2>색상</h2>
                         <p>공개 화면과 관리자 보조 UI에 즉시 반영됩니다.</p>
                         <div class="color-grid">
-                            <?php foreach(['background'=>'배경','surface'=>'표면','text'=>'본문','muted'=>'보조 글자','primary'=>'강조','primaryText'=>'강조 글자','border'=>'테두리'] as $key=>$label): ?>
+                            <?php foreach (
+                                [
+                                    'background' => '배경',
+                                    'surface' => '표면',
+                                    'text' => '본문',
+                                    'muted' => '보조 글자',
+                                    'primary' => '강조',
+                                    'primaryText' => '강조 글자',
+                                    'border' => '테두리',
+                                ]
+                                as $key => $label
+                            ): ?>
                             <label>
                                 <span><?= $escape($label) ?></span>
-                                <input type="color" name="<?= $escape($key) ?>" value="<?= $escape(namyu_color($site['theme'][$key] ?? '', '#000000')) ?>" />
+                                <input type="color" name="<?= $escape($key) ?>" value="<?= $escape(
+    namyu_color($site['theme'][$key] ?? '', '#000000'),
+) ?>" />
                             </label>
                             <?php endforeach; ?>
                         </div>

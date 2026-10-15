@@ -33,7 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>로그인 · <?= $escape($site['name'] ?? 'NAMYU') ?></title>
-        <link rel="stylesheet" href="/assets/css/core/base.css?v=20261014-21" />
+        <link rel="stylesheet" href="/assets/css/core/base.css?v=20261015-3" />
         <link rel="stylesheet" href="/assets/css/admin/admin.css?v=20261014-21" />
     </head>
     <body class="admin-page">
@@ -55,6 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <input type="hidden" name="csrf_token" value="<?= $escape(namyu_csrf_token()) ?>" />
                 <input type="hidden" name="next" value="<?= $escape($next) ?>" />
                 <h1>로그인</h1>
+                <a href="/forgot-password">비밀번호 찾기</a>
                 <p>회원 계정으로 로그인해 주세요.</p>
                 <?php if($error!==''): ?>
                 <div class="admin-alert error"><?= $escape($error) ?></div>

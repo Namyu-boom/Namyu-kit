@@ -26,7 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 $layout = namyu_room_furniture($characterId);
-$furniture = $isOwner ? namyu_available_furniture((int) $user['id']) : [];
+$furniture = $isOwner ? namyu_available_furniture((int) $user['id'], $characterId) : [];
 ?>
 <!doctype html>
 <html lang="ko">
@@ -34,8 +34,8 @@ $furniture = $isOwner ? namyu_available_furniture((int) $user['id']) : [];
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title><?= $escape($room['name']) ?></title>
-        <link rel="stylesheet" href="/assets/css/core/base.css?v=20261014-21" />
-        <link rel="stylesheet" href="/assets/css/core/published-page.css?v=20261014-21" />
+        <link rel="stylesheet" href="/assets/css/core/base.css?v=20261015-3" />
+        <link rel="stylesheet" href="/assets/css/core/published-page.css?v=20261015-8" />
         <link rel="stylesheet" href="/assets/css/feature/myroom.css" />
         <script src="/assets/js/feature/myroom.js" defer></script>
     </head>

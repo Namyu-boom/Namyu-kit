@@ -32,8 +32,8 @@ foreach (namyu_public_board_calendar_posts((int) $board['id'], $month, (int) $bo
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title><?= $escape($board['name']) ?> · <?= $escape($site['name'] ?? 'NAMYU') ?></title>
-        <link rel="stylesheet" href="/assets/css/core/base.css?v=20261014-21" />
-        <link rel="stylesheet" href="/assets/css/core/published-page.css?v=20261014-21" />
+        <link rel="stylesheet" href="/assets/css/core/base.css?v=20261015-3" />
+        <link rel="stylesheet" href="/assets/css/core/published-page.css?v=20261015-8" />
     </head>
     <body>
         <a class="skip-link" href="#board-content">본문으로 건너뛰기</a>

@@ -7,15 +7,16 @@ if ($profile === null) {
     require __DIR__ . '/../partials/not-found.php';
     exit();
 }
+$profileName = $profile['characters'][0]['name'] ?? '공개 캐릭터 없음';
 ?>
 <!doctype html>
 <html lang="ko">
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
-        <title><?= $escape($profile['displayName']) ?> · <?= $escape($site['name'] ?? 'NAMYU') ?></title>
-        <link rel="stylesheet" href="/assets/css/core/base.css?v=20261014-21" />
-        <link rel="stylesheet" href="/assets/css/core/published-page.css?v=20261014-21" />
+        <title><?= $escape($profileName) ?> · <?= $escape($site['name'] ?? 'NAMYU') ?></title>
+        <link rel="stylesheet" href="/assets/css/core/base.css?v=20261015-3" />
+        <link rel="stylesheet" href="/assets/css/core/published-page.css?v=20261015-8" />
     </head>
     <body>
         <header class="published-header">
@@ -32,8 +33,7 @@ if ($profile === null) {
         <main class="notice-shell">
             <header class="notice-heading">
                 <p>회원</p>
-                <h1><?= $escape($profile['displayName']) ?></h1>
-                <span>@<?= $escape($profile['username']) ?> · 가입 <?= $escape(substr((string) $profile['createdAt'], 0, 10)) ?></span>
+                <h1><?= $escape($profileName) ?></h1>
             </header>
             <section>
                 <h2>캐릭터</h2>

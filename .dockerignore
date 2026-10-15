@@ -1,0 +1,10 @@
+**/globals.properties
+globals.properties
+.git
+.review-tools
+.tmp-*
+dist
+data
+tests
+*.zip
+*.tar

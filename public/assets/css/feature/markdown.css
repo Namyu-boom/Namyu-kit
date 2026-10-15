@@ -1,0 +1,12 @@
+.markdown-content{overflow-wrap:anywhere;line-height:1.7}
+.markdown-content p{white-space:normal;margin:0 0 1em}
+.markdown-content pre{overflow:auto;padding:16px;background:#f5f1f7;border:1px solid #ded3e4;border-radius:8px;white-space:pre}
+.markdown-content code{font-family:Consolas,monospace;background:#f5f1f7;padding:2px 4px;border-radius:3px}
+.markdown-content blockquote{margin:12px 0;padding:8px 16px;border-left:3px solid #816d8e;background:#faf8fb}
+.markdown-content h1,.markdown-content h2,.markdown-content h3{margin:1em 0 .5em}
+.markdown-content a{text-decoration:underline}
+.markdown-editor{display:grid;gap:8px;width:100%}
+.markdown-toolbar{display:flex;flex-wrap:wrap;gap:4px}
+.markdown-toolbar button{border:1px solid #ded3e4;border-radius:6px;background:white;color:#403747;padding:6px 10px;font-size:13px}
+.markdown-toolbar button[aria-pressed="true"]{background:#e8dfed}
+.markdown-preview{padding:16px;border:1px solid #ded3e4;border-radius:8px;background:#fff;max-height:500px;overflow:auto}

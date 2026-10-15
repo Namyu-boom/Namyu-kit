@@ -58,7 +58,7 @@ if ($error !== '' && $showForm) {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>캐릭터 관리 · NAMYU KIT</title>
-        <link rel="stylesheet" href="/assets/css/core/base.css?v=20261014-21" />
+        <link rel="stylesheet" href="/assets/css/core/base.css?v=20261015-3" />
         <link rel="stylesheet" href="/assets/css/admin/admin.css?v=20261014-21" />
         <link rel="stylesheet" href="/assets/css/admin/admin-boards.css" />
         <link rel="stylesheet" href="/assets/css/admin/admin-board-pages.css" />
@@ -150,6 +150,7 @@ if ($error !== '' && $showForm) {
                         </div>
                         <?php require __DIR__ . "/../character/character-fields-form.php"; ?>
                         <?php require __DIR__ . "/../character/character-stats-form.php"; ?>
+                        <?php require __DIR__ . "/../character/character-skills-form.php"; ?>
                         <div class="save-bar">
                             <a href="/admin/characters">새 캐릭터</a>
                             <button type="submit">저장</button>

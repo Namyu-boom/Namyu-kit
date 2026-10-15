@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 require '/var/www/app/bootstrap.php';
+$iconStorage=null;
+$monsterImageStorage=null;
 function check(bool $condition,string $message): void {if(!$condition)throw new RuntimeException($message);}
 $config=namyu_db_config();
 $root=new PDO('mysql:host='.$config['host'].';port='.$config['port'].';charset=utf8mb4','root',getenv('NAMYU_REVIEW_ROOT_PASSWORD'),[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
@@ -56,18 +58,20 @@ try{
     $outOfOrder[1]['parentId']='child';check(namyu_public_menu_html($outOfOrder)==='<ul></ul>','Menu cycle rendered');
     $_GET=['page'=>'common-header'];$nav=namyu_admin_global_nav_html('/admin/pages');
     check(preg_match_all('/aria-current="page"/',$nav)===2,'Navigation active state count incorrect');
-    check(preg_match('/href="\/admin\/pages\/\?page=common-header" class="active"/',$nav)===1,'Common editor not active');
+    check(str_contains($nav, 'href="/admin/pages" class="active"'),'Merged page editor navigation not active');
     $_SERVER['REQUEST_METHOD']='GET';$styleNonce='review-nonce';
-    ob_start();require '/var/www/app/views/page-editor.php';$editor=(string)ob_get_clean();
+    ob_start();require '/var/www/app/views/page/page-editor.php';$editor=(string)ob_get_clean();
     check(str_contains($editor,'data-page-key="common-header"'),'Editor loaded wrong document');check(!str_contains($editor,'onchange='),'CSP inline editor event returned');
     $item=namyu_save_item(['slug'=>'review-item','name'=>'Item','price'=>60,'status'=>'published']);check($item!==null,'Item fixture failed');
     check(namyu_buy_item($owner,$item,1),'First purchase failed');check(!namyu_buy_item($owner,$item,1),'Insufficient balance purchase accepted');check(namyu_wallet($owner)===40,'Incorrect wallet balance');
     check(!namyu_buy_item($owner,$item,100),'Invalid quantity accepted');
     $region=namyu_save_explore_region(['slug'=>'review-region','name'=>'Region','rewardItemId'=>$item,'rewardQuantity'=>1,'status'=>'published']);
+    namyu_save_adventure_config(['kind'=>'outcomes','name'=>'Region find','region'=>$region,'text'=>'Found an item','rewardItem'=>$item,'rewardQuantity'=>1]);
+    $db->prepare('UPDATE characters SET status="approved" WHERE id=?')->execute([$customCharacter]);
     check($region!==null&&namyu_run_explore($owner,$region),'Explore fixture failed');check(!namyu_run_explore($owner,$region),'Explore cooldown failed');
-    $spot=namyu_save_fishing_spot(['slug'=>'review-spot','name'=>'Spot','status'=>'published']);check($spot!==null,'Fishing spot fixture failed');
+    $spot=namyu_save_fishing_spot(['slug'=>'review-spot','name'=>'Spot','status'=>'published','successRate'=>100]);check($spot!==null,'Fishing spot fixture failed');
     check(namyu_save_fish(['spotId'=>$spot,'itemId'=>$item,'name'=>'Fish','probability'=>100,'status'=>'published'])!==null,'Fish fixture failed');
-    check(namyu_run_fishing($owner,0)===null,'Zero spot accepted');check(namyu_run_fishing($owner,$spot)!==null,'Fishing failed');check(namyu_run_fishing($owner,$spot)===null,'Fishing cooldown failed');
+    check(namyu_run_fishing($owner,0)===null,'Zero spot accepted');check(namyu_run_fishing($owner,$spot)!==null,'Fishing failed');check((namyu_run_fishing($owner,$spot)['status']??'')==='cooldown','Fishing cooldown failed');
     $room=namyu_create_chat_room(['title'=>'Review','memberIds'=>$owner.','.$owner],$owner);check($room!==null,'Room creation failed');
     $insert=$db->prepare('INSERT INTO chat_messages (room_id,user_id,body) VALUES (?,?,?)');for($i=1;$i<=201;$i++)$insert->execute([$room,$owner,'Message '.$i]);
     $messages=namyu_chat_messages($room);check(count($messages)===200,'Chat limit incorrect');check($messages[0]['body']==='Message 2'&&$messages[199]['body']==='Message 201','Latest chat window incorrect');
@@ -77,26 +81,84 @@ try{
     check($post!==null&&in_array($post,array_column(namyu_public_board_posts((int)$noticeBoard['id']),'id')),'Published post missing from list');
     $furnitureCategory=null;foreach(namyu_item_categories() as $category)if($category['kind']==='furniture')$furnitureCategory=(int)$category['id'];
     $furniture=namyu_save_item(['name'=>'Review furniture','categoryId'=>$furnitureCategory,'status'=>'published']);check($furniture!==null,'Furniture creation failed');
-    namyu_add_inventory($owner,$furniture,1);
     $character=namyu_save_character(['name'=>'Review character','profile'=>'Profile','status'=>'approved'],null,true);check($character!==null,'Character fixture failed');
+    $_SESSION['inventory_character'][$owner]=$character;namyu_add_inventory($owner,$furniture,1);
     check(namyu_assign_room($character,'Review room'),'Room assignment failed');
     $layout=[['itemId'=>$furniture,'x'=>30,'y'=>40]];check(namyu_save_room_layout($character,$owner,$layout),'Furniture placement failed');
     check(!namyu_save_room_layout($character,$owner,[$layout[0],$layout[0]]),'Excess furniture accepted');
     check(!namyu_save_room_layout($character,999999,$layout),'Non-owner room save accepted');
     $otherCharacter=namyu_save_character(['name'=>'Other character','profile'=>'Profile','status'=>'approved'],null,true);check(namyu_assign_room($otherCharacter,'Other room'),'Second room failed');
     check(!namyu_save_room_layout($otherCharacter,$owner,$layout),'Same furniture reused across rooms');
-    check(namyu_save_room_layout($character,$owner,[]),'Furniture return failed');check(namyu_save_room_layout($otherCharacter,$owner,$layout),'Returned furniture unavailable');
+    check(namyu_save_room_layout($character,$owner,[]),'Furniture return failed');
+    check(!namyu_save_room_layout($otherCharacter,$owner,$layout),'Different character borrowed untransferred furniture');
+    namyu_inventory_transfer($owner,'gift',$furniture,1,$otherCharacter,bin2hex(random_bytes(16)));
+    check(namyu_save_room_layout($otherCharacter,$owner,$layout),'Gifted furniture unavailable');
     check(!namyu_delete_item_category($furnitureCategory),'Used category deleted');
     check(!namyu_delete_item($furniture),'Owned furniture deleted');
     check(namyu_save_item_category(['name'=>'Furniture changed','kind'=>'general'],$furnitureCategory)===null,'Placed furniture category downgraded');
-    $process=proc_open([PHP_BINARY,'-S','127.0.0.1:18973','-t','/var/www/html'],[0=>['pipe','r'],1=>['file','/dev/null','a'],2=>['file','/dev/null','a']],$pipes);
+    $process=proc_open([PHP_BINARY,'-S','127.0.0.1:18973','-t','/var/www/html','/var/www/html/router.php'],[0=>['pipe','r'],1=>['file','/dev/null','a'],2=>['file','/dev/null','a']],$pipes);
     $cookieFile=tempnam(sys_get_temp_dir(),'namyu-review-');
-    $request=static function(string $route,?array $body=null) use($cookieFile):string{
-        $curl=curl_init('http://127.0.0.1:18973'.$route);curl_setopt_array($curl,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_COOKIEJAR=>$cookieFile,CURLOPT_COOKIEFILE=>$cookieFile,CURLOPT_FOLLOWLOCATION=>true,CURLOPT_TIMEOUT=>10]);if($body!==null){curl_setopt($curl,CURLOPT_POST,true);curl_setopt($curl,CURLOPT_POSTFIELDS,http_build_query($body));}$html=curl_exec($curl);$status=curl_getinfo($curl,CURLINFO_RESPONSE_CODE);$error=curl_error($curl);curl_close($curl);if($html===false||$status!==200)throw new RuntimeException('HTTP '.$route.' '.$status.' '.$error);check(!preg_match('/(Fatal error|Parse error|Warning:)/',$html),'Runtime error '.$route);return $html;
+    $request=static function(string $route,?array $body=null,int $expectedStatus=200) use($cookieFile):string{
+        $curl=curl_init('http://127.0.0.1:18973'.$route);curl_setopt_array($curl,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_COOKIEJAR=>$cookieFile,CURLOPT_COOKIEFILE=>$cookieFile,CURLOPT_FOLLOWLOCATION=>true,CURLOPT_TIMEOUT=>10]);if($body!==null){curl_setopt($curl,CURLOPT_POST,true);curl_setopt($curl,CURLOPT_POSTFIELDS,http_build_query($body));}$html=curl_exec($curl);$status=curl_getinfo($curl,CURLINFO_RESPONSE_CODE);$error=curl_error($curl);curl_close($curl);if($html===false||$status!==$expectedStatus)throw new RuntimeException('HTTP '.$route.' '.$status.' '.$error);check(!preg_match('/(Fatal error|Parse error|Warning:)/',$html),'Runtime error '.$route);return $html;
     };
     try{
         usleep(400000);$login=$request('/admin');preg_match('/name="csrf_token" value="([^"]+)"/',$login,$token);check(isset($token[1]),'Login token missing');
         $admin=$request('/admin',['action'=>'login','csrf_token'=>$token[1],'identifier'=>'review_owner','password'=>'review-only-password']);check(str_contains($admin,'admin-global-nav'),'HTTP admin authentication failed');
+        $templateScreen=$request('/admin/templates');preg_match('/name="csrf_token" value="([^"]+)"/',$templateScreen,$templateToken);
+        $packageBytes=$request('/admin/templates',['action'=>'export-package','key'=>'board-list','include_common'=>'1','csrf_token'=>$templateToken[1]]);
+        check(str_starts_with($packageBytes,"PK"),'HTTP export is not ZIP');
+        $packageFile=tempnam(sys_get_temp_dir(),'namyu-http-package-');
+        try {
+            file_put_contents($packageFile,$packageBytes);$archive=new ZipArchive();check($archive->open($packageFile)===true,'Output buffer damaged ZIP');check($archive->locateName('template.json')!==false,'HTTP manifest missing');$archive->close();
+            $curl=curl_init('http://127.0.0.1:18973/admin/templates');curl_setopt_array($curl,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_COOKIEJAR=>$cookieFile,CURLOPT_COOKIEFILE=>$cookieFile,CURLOPT_FOLLOWLOCATION=>true,CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>['action'=>'import-package','csrf_token'=>$templateToken[1],'package'=>new CURLFile($packageFile,'application/zip','template.zip')]]);$importScreen=curl_exec($curl);$importStatus=curl_getinfo($curl,CURLINFO_RESPONSE_CODE);curl_close($curl);
+            check($importStatus===200 && str_contains((string)$importScreen,'템플릿을 불러왔습니다.'),'HTTP import failed');
+            check(str_contains((string)$importScreen,'현재 공통'),'Common template application controls missing');
+        } finally {unlink($packageFile);}
+        $adventureOverview=$request('/admin/adventure');check(str_contains($adventureOverview,'지역별 연결 현황'),'Adventure overview missing');
+        check(!str_contains($adventureOverview,'name="name"'),'Overview contains creation form');
+        $adventureAdmin=$request('/admin/adventure?tab=stats');check(str_contains($adventureAdmin,'몬스터'),'Adventure admin missing');
+        check(str_contains($adventureAdmin,'name="recover_hp"')&&str_contains($adventureAdmin,'name="recover_mp"'),'Independent resource recovery settings missing');
+        preg_match('/name="csrf_token" value="([^"]+)"/',$adventureAdmin,$adventureToken);
+        $request('/admin/adventure',['csrf_token'=>$adventureToken[1],'action'=>'save','kind'=>'monsters','name'=>'HTTP monster','hp'=>20,'attack'=>3,'reward'=>5]);
+        $httpMonster=array_key_last(namyu_adventure_config()['monsters']);
+        $request('/admin/adventure',['csrf_token'=>$adventureToken[1],'action'=>'save','kind'=>'monsters','id'=>$httpMonster,'name'=>'HTTP monster edited','hp'=>45,'attack'=>4,'defense'=>2,'reward'=>7]);
+        check((int)namyu_adventure_config()['monsters'][$httpMonster]['hp']===45,'HTTP monster edit failed');
+        $adventurePlay=$request('/adventure');check(str_contains($adventurePlay,'HTTP monster'),'Public monster missing');
+        $otherRegion=namyu_save_explore_region(['name'=>'Other realm','status'=>'published']);
+        $request('/admin/adventure',['csrf_token'=>$adventureToken[1],'action'=>'save','kind'=>'monsters','id'=>$httpMonster,'name'=>'Mapped enemy','hp'=>45,'attack'=>4,'defense'=>2,'reward'=>7,'regions'=>[$region]]);
+        $request('/admin/adventure',['csrf_token'=>$adventureToken[1],'action'=>'save','kind'=>'clues','name'=>'Mapped clue','region'=>$region,'text'=>'Region discovery']);
+        $request('/admin/adventure',['csrf_token'=>$adventureToken[1],'action'=>'save','kind'=>'map','mapImage'=>'','points'=>[$region=>['x'=>25,'y'=>40],$otherRegion=>['x'=>75,'y'=>60]]]);
+        $iconFile=tempnam(sys_get_temp_dir(),'namyu-icon-');
+        try {
+            file_put_contents($iconFile,base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aEuoAAAAASUVORK5CYII='));
+            $curl=curl_init('http://127.0.0.1:18973/admin/explore?edit='.$region);curl_setopt_array($curl,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_COOKIEJAR=>$cookieFile,CURLOPT_COOKIEFILE=>$cookieFile,CURLOPT_FOLLOWLOCATION=>true,CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>['csrf_token'=>$adventureToken[1],'region_id'=>$region,'name'=>'Region','status'=>'published','iconSize'=>64,'icon'=>new CURLFile($iconFile,'image/png','region-icon.png')]]);$iconPage=curl_exec($curl);$iconStatus=curl_getinfo($curl,CURLINFO_RESPONSE_CODE);curl_close($curl);
+            $savedIcon=namyu_adventure_config()['map']['icons'][$region]??[];check($iconStatus===200&&($savedIcon['size']??0)===64,'HTTP region icon upload failed');
+            check(preg_match('~^/media\?file=([a-f0-9]{32}\.png)$~',$savedIcon['image']??'',$iconMatch)===1,'Icon image reference invalid');$iconStorage=namyu_data_path('uploads/'.$iconMatch[1]);
+            $large=imagecreatetruecolor(2048,1024);imagepng($large,$iconFile);imagedestroy($large);
+            $curl=curl_init('http://127.0.0.1:18973/admin/adventure');curl_setopt_array($curl,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_COOKIEJAR=>$cookieFile,CURLOPT_COOKIEFILE=>$cookieFile,CURLOPT_FOLLOWLOCATION=>true,CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>['csrf_token'=>$adventureToken[1],'action'=>'save','kind'=>'monsters','id'=>$httpMonster,'name'=>'Mapped enemy','hp'=>45,'attack'=>4,'defense'=>2,'reward'=>7,'regions[0]'=>$region,'monster_image'=>new CURLFile($iconFile,'image/png','monster.png')]]);curl_exec($curl);$monsterStatus=curl_getinfo($curl,CURLINFO_RESPONSE_CODE);curl_close($curl);
+            $monsterImage=namyu_adventure_config()['monsters'][$httpMonster]['image']??'';
+            check($monsterStatus===200&&preg_match('~^/media\?file=([a-f0-9]{32}\.png)$~',$monsterImage,$monsterMatch)===1,'HTTP monster image upload failed');
+            $monsterImageStorage=namyu_data_path('uploads/'.$monsterMatch[1]);$size=getimagesize($monsterImageStorage);check($size[0]===1024&&$size[1]===512,'Monster image ratio/resize failed');
+        } finally {unlink($iconFile);}
+        $mapScreen=$request('/explore');check(str_contains($mapScreen,'id="map-point-'.$region.'"'),'Public map pin missing');
+        $regionScreen=$request('/adventure?region_id='.$region);check(str_contains($regionScreen,'Mapped clue')&&!str_contains($regionScreen,'Mapped enemy'),'Region exposes manual monster selection instead of exploration');
+        $otherScreen=$request('/adventure?region_id='.$otherRegion);check(!str_contains($otherScreen,'Mapped enemy')&&!str_contains($otherScreen,'Mapped clue'),'Other region leaks linked content');
+        check(!str_contains($request('/adventure'),'Mapped enemy'),'Mapped monster appears in free battle');
+        preg_match('/name="csrf_token" value="([^"]+)"/',$regionScreen,$regionToken);
+        $revision=(int)(namyu_adventure_state($owner)['revision']??0);
+        $wrongRegion=$request('/adventure?region_id='.$otherRegion,['csrf_token'=>$regionToken[1],'action'=>'start','id'=>$httpMonster,'region_id'=>$otherRegion,'revision'=>$revision]);check(str_contains($wrongRegion,'이 지역에는 해당 몬스터가 출현하지 않습니다.'),'Cross-region battle accepted');
+        check((int)(namyu_adventure_state($owner)['revision']??0)===$revision,'Rejected regional battle changed state');
+        $directStart=$request('/adventure?region_id='.$region,['csrf_token'=>$regionToken[1],'action'=>'start','id'=>$httpMonster,'region_id'=>$region,'revision'=>$revision]);check(str_contains($directStart,'탐색 중 몬스터와 조우하면'),'Encounter bypass allowed');
+        $outcomes=namyu_adventure_config()['outcomes'];$outcomeId=array_key_first($outcomes);
+        namyu_save_adventure_config(['kind'=>'outcomes','id'=>$outcomeId,'name'=>'Enemy encounter','region'=>$region,'text'=>'A monster approaches','monster'=>$httpMonster]);
+        $db->prepare('UPDATE explore_logs SET created_at=DATE_SUB(NOW(),INTERVAL 10 SECOND) WHERE user_id=?')->execute([$owner]);
+        $request('/explore',['csrf_token'=>$regionToken[1],'region_id'=>$region]);
+        check((int)namyu_adventure_state($owner)['battle']['region']===(int)$region,'Battle region snapshot missing');
+        $request('/adventure?region_id='.$region,['csrf_token'=>$regionToken[1],'action'=>'flee','region_id'=>$region,'revision'=>(int)namyu_adventure_state($owner)['revision']]);
+        $request('/adventure?region_id=999999',null,404);
+        $monsterList=$request('/admin/adventure?tab=monsters');check(str_contains($monsterList,'Mapped enemy')&&!str_contains($monsterList,'data-adventure-entry='),'Monster list contains creation form');
+        $adventureFixtures=['adventure'=>$adventurePlay,'adventure-admin'=>$request('/admin/adventure'),'adventure-edit'=>$request('/admin/adventure?edit_kind=monsters&edit='.$httpMonster),'adventure-monsters'=>$monsterList,'adventure-map'=>$request('/admin/adventure?tab=map'),'adventure-stats'=>$request('/admin/adventure?tab=stats'),'adventure-region'=>$request('/adventure?region_id='.$region),'explore-map'=>$mapScreen,'inventory'=>$request('/inventory?character_name=Review'),'chat'=>$request('/chat?character_name=Review'),'mypage'=>$request('/mypage?character_name=Review'),'item-form'=>$request('/admin/items?edit='.$item)];
+        if(getenv('NAMYU_REVIEW_EXPORT_UI')==='true')file_put_contents(namyu_data_path('review-adventure-ui.json'),json_encode($adventureFixtures,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES));
         foreach(['/admin/items','/admin/characters','/admin/world','/admin/explore','/admin/fishing','/admin/members','/admin/boards','/admin/item-categories','/admin/rooms'] as $route){$html=$request($route);check(!preg_match('/<input[^>]+name="(?:name|title|profile)"/',$html),'List contains creation form '.$route);}
         foreach(['/admin/items?new=1','/admin/characters?new=1','/admin/world?new=1','/admin/explore?new=1','/admin/fishing?new=spot','/admin/boards?new=1','/admin/item-categories?new=1','/admin/members?create=1'] as $route){$html=$request($route);check(str_contains($html,'<form'),'Form missing '.$route);check(!str_contains($html,'name="slug"'),'Address field remains '.$route);}
         $public=$request('/board/notice?q=Review-visible-post');check(str_contains($public,'Review-visible-post'),'HTTP post missing: '.substr(strip_tags($public),0,800));
@@ -104,9 +166,51 @@ try{
         $detail=$request('/board/notice?mode=write',['action'=>'save-post','csrf_token'=>$postToken[1],'title'=>'HTTP-written-post','content'=>'HTTP body']);check(str_contains($detail,'HTTP-written-post'),'HTTP post detail missing');check(str_contains($request('/board/notice?q=HTTP-written-post'),'HTTP-written-post'),'HTTP-created post not listed');
         $itemForm=$request('/admin/items?new=1');preg_match('/name="csrf_token" value="([^"]+)"/',$itemForm,$itemToken);$itemDetail=$request('/admin/items?new=1',['csrf_token'=>$itemToken[1],'name'=>'HTTP item','categoryId'=>$furnitureCategory,'price'=>10,'status'=>'published']);check(str_contains($itemDetail,'HTTP item'),'Address-free HTTP item save failed');
         $commonMenu=null;foreach(['/home','/characters','/world','/explore','/fishing','/shop','/inventory','/chat','/mypage','/myroom?character='.$character] as $route){$html=$request($route);check(substr_count($html,'<header class="custom-published-header')===1,'Common layer count '.$route);check(!str_contains($html,'<header class="published-header"'),'Hardcoded header remains '.$route);preg_match('/<header class="custom-published-header[^>]*>([\s\S]*?)<\/header>/',$html,$header);check(isset($header[1]),'Common menu missing '.$route);if($commonMenu===null)$commonMenu=$header[1];check($header[1]===$commonMenu,'Common menu changed '.$route);}
+        foreach (['board-list', 'board-detail', 'board-write'] as $boardTemplateKey) {
+            $boardLayout = namyu_page_document($boardTemplateKey);
+            foreach ($boardLayout['blocks'] as &$region) {
+                if ($region['id'] === 'template-content') { $region['x']=384; $region['y']=216; $region['width']=960; $region['height']=540; }
+            }
+            unset($region);
+            check(namyu_save_page_document($boardTemplateKey, $boardLayout), 'Board layout save failed');
+        }
+        $boardListing=$request('/board/notice?q=HTTP-written-post');
+        check(str_contains($boardListing,'#block-template-content{left:20%;top:20%;width:50%;height:50%'), 'Board listing ignores saved region coordinates');
+        check(str_contains($boardListing,'class="template-feature"') && str_contains($boardListing,'board-search-form'), 'Real board search not in region');
+        $httpPostId=(int)$db->query("SELECT id FROM posts WHERE title='HTTP-written-post' ORDER BY id DESC LIMIT 1")->fetchColumn();
+        $boardDetail=$request('/board/notice?id='.$httpPostId);
+        check(str_contains($boardDetail,'#block-template-content{left:20%;top:20%;width:50%;height:50%'), 'Post body ignores saved region coordinates');
+        check(str_contains($boardDetail,'HTTP body') && str_contains($boardDetail,'notice-detail'), 'Post body missing from movable region');
+        check(str_contains($boardDetail,'action="/board/notice?id='.$httpPostId.'"'), 'Detail forms lost post id');
+        $boardWriting=$request('/board/notice?mode=write');
+        check(str_contains($boardWriting,'#block-template-content{left:20%;top:20%;width:50%;height:50%') && str_contains($boardWriting,'public-board-form'), 'Write form ignores saved region coordinates');
+        check(substr_count($boardDetail,'<main')===1 && substr_count($boardDetail,'<body')===1, 'Board embedding nests documents');
+        $request('/board/notice?mode=write',['action'=>'save-post','csrf_token'=>$postToken[1],'title'=>'CRUD-temp-post','content'=>'Temporary body']);
+        $crudId=(int)$db->query("SELECT id FROM posts WHERE title='CRUD-temp-post'")->fetchColumn();
+        check(str_contains($request('/board/notice?edit='.$crudId),'CRUD-temp-post'),'Post edit form missing');
+        $request('/board/notice?edit='.$crudId,['action'=>'save-post','csrf_token'=>$postToken[1],'post_id'=>$crudId,'title'=>'CRUD-updated-post','content'=>'Updated body']);
+        check(namyu_board_post((int)$noticeBoard['id'],$crudId,true)['title']==='CRUD-updated-post','Post edit failed');
+        $request('/board/notice',['action'=>'delete-post','csrf_token'=>$postToken[1],'post_id'=>$crudId]);
+        check(namyu_board_post((int)$noticeBoard['id'],$crudId,true)===null,'Post delete failed');
+        foreach(['gallery','calendar'] as $displayType) {
+            $displayBoardId=namyu_create_board(['name'=>'Review '.$displayType]);
+            check(namyu_update_board($displayBoardId,['name'=>'Review '.$displayType,'displayType'=>$displayType]),'Board type save failed');
+            $displayBoard=namyu_board($displayBoardId);
+            namyu_save_board_post($displayBoardId,['title'=>'Review-'.$displayType.'-post','content'=>'Display type body','status'=>'published']);
+            $displayPage=$request('/board/'.$displayBoard['slug']);
+            check(str_contains($displayPage,'Review-'.$displayType.'-post'),'Display type lost post');
+            check(str_contains($displayPage,$displayType==='gallery'?'class="public-gallery-list"':'class="calendar-day'),'Native gallery/calendar view missing from movable region');
+        }
+        $worldId=namyu_save_world_document(['title'=>'Audit world document','content'=>'**World body**','status'=>'draft']);
+        $worldDoc=namyu_world_document($worldId,true);
+        $hiddenWorld=$request('/world?doc='.$worldDoc['slug'],null,404);
+        check(!str_contains($hiddenWorld,'World body'),'Unpublished world document leaked');
+        check(namyu_save_world_document(['title'=>'Audit world document','content'=>'**World body**','status'=>'published'],$worldId)===$worldId,'World publish failed');
+        check(str_contains($request('/world?doc='.$worldDoc['slug']),'<strong>World body</strong>'),'World Markdown/publication failed');
+        check(namyu_delete_world_document($worldId),'World delete failed');
         $commonSettings=$request('/admin/common-elements');
         check(str_contains($commonSettings,'cms-admin.css'),'CMS admin stylesheet missing');
-        check(str_contains($commonSettings,'fonts.googleapis.com/css2'),'Google Fonts stylesheet missing');
+        check(str_contains($commonSettings,'/assets/css/core/fonts.css'),'Self-hosted fonts stylesheet missing');
         $validatedTypography=namyu_validate_page_document(['mode'=>'flow','canvas'=>['width'=>1920,'height'=>1080],'blocks'=>[['id'=>'typography-review','type'=>'text','content'=>"한글 자동 줄바꿈 테스트\n두 번째 줄",'x'=>100,'y'=>100,'width'=>300,'height'=>200,'style'=>['fontSize'=>24,'lineHeight'=>36,'fontFamily'=>'noto-sans']]]],'guide');
         check($validatedTypography['mode']==='free','Template remains in fixed flow mode');
         check($validatedTypography['blocks'][0]['style']['lineHeight']===36.0,'Line height was not preserved');
@@ -140,9 +244,64 @@ try{
         check(!str_contains($emptySaved,'필요한 만큼 추가'),'Removed menu guidance returned');
         check(!str_contains($emptySaved,'전체 메뉴 저장'),'Menu save button was not simplified');
         check(namyu_assign_room($otherCharacter,'Other room',false),'Room disable failed');check(namyu_room_furniture($otherCharacter)===[],'Disabled room kept furniture reserved');
-        echo "Authenticated HTTP tests passed: separated admin screens, no address fields, published posts, fixed common layer, myroom\n";
+        $draftEditor=$request('/admin/pages?page=guide');preg_match('/data-csrf="([^"]+)"/',$draftEditor,$draftCsrf);preg_match('/data-revision="([^"]+)"/',$draftEditor,$draftRevision);
+        $draft=namyu_validate_page_document(['blocks'=>[['id'=>'draft-check','type'=>'text','content'=>'Draft-only-check']]],'guide');
+        $savedDraft=json_decode($request('/admin/pages?page=guide',['csrf_token'=>$draftCsrf[1],'revision'=>$draftRevision[1],'document'=>json_encode($draft)]),true);
+        check($savedDraft['ok']??false,'HTTP draft save failed');check(!str_contains($request('/guide'),'Draft-only-check'),'Draft leaked to public page');check(str_contains($request('/preview/draft/guide'),'Draft-only-check'),'Draft preview missing');
+        $request('/admin/pages?page=guide',['csrf_token'=>$draftCsrf[1],'revision'=>$draftRevision[1],'document'=>json_encode($draft)],422);
+        $published=json_decode($request('/admin/pages?page=guide',['csrf_token'=>$draftCsrf[1],'revision'=>$savedDraft['revision'],'publish'=>'1','document'=>json_encode($draft)]),true);check($published['ok']??false,'HTTP publish failed');check(str_contains($request('/guide'),'Draft-only-check'),'Publication missing');
+        $markdownPreview=json_decode($request('/api/markdown/preview',['csrf_token'=>$draftCsrf[1],'content'=>'**Preview** <script>alert(1)</script>']),true);check(str_contains($markdownPreview['html'],'<strong>Preview</strong>')&&!str_contains($markdownPreview['html'],'<script>'),'HTTP Markdown unsafe');
+        $request('/api/markdown/preview',['csrf_token'=>'invalid','content'=>'Body'],403);
+        $uploadFile=tempnam(sys_get_temp_dir(),'namyu-attachment-');file_put_contents($uploadFile,'Review attachment content');
+        $storedAttachment=null;
+        try {
+            $curl=curl_init('http://127.0.0.1:18973/board/notice?mode=write');curl_setopt_array($curl,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_COOKIEJAR=>$cookieFile,CURLOPT_COOKIEFILE=>$cookieFile,CURLOPT_FOLLOWLOCATION=>true,CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>['csrf_token'=>$postToken[1],'action'=>'save-post','title'=>'Attachment-review','content'=>'Attachment body','postPassword'=>'locked','attachments[0]'=>new CURLFile($uploadFile,'text/plain','review.txt')]]);$uploaded=curl_exec($curl);curl_close($curl);check(str_contains((string)$uploaded,'review.txt'),'HTTP attachment upload missing');
+            $storedAttachment=$db->query('SELECT id,storage_name FROM post_attachments ORDER BY id DESC LIMIT 1')->fetch();check(is_array($storedAttachment),'Attachment record missing');check($request('/download?id='.$storedAttachment['id'])==='Review attachment content','Attachment bytes changed');
+            $memberPassword='member-review-password';$db->prepare('INSERT INTO users(username,email,display_name,password_hash,role) VALUES ("http_member","http_member@example.test","Member",?,"member")')->execute([password_hash($memberPassword,PASSWORD_DEFAULT)]);
+            $loginForm=$request('/login');preg_match('/name="csrf_token" value="([^"]+)"/',$loginForm,$memberCsrf);$request('/login',['csrf_token'=>$memberCsrf[1],'identifier'=>'http_member','password'=>$memberPassword]);
+            $request('/download?id='.$storedAttachment['id'],null,403);$request('/preview/draft/guide',null,403);
+            $lockedPostId=(int)$db->query('SELECT post_id FROM post_attachments WHERE id='.(int)$storedAttachment['id'])->fetchColumn();
+            $lockedPage=$request('/board/notice?id='.$lockedPostId);
+            check(str_contains($lockedPage,'board-locked') && !str_contains($lockedPage,'Attachment body'), 'Movable region bypasses post password');
+            preg_match('/name="csrf_token" value="([^"]+)"/',$lockedPage,$commentCsrf);
+            $request('/board/notice?id='.$lockedPostId,['action'=>'comment','csrf_token'=>$commentCsrf[1],'content'=>'locked-comment-probe']);
+            check((int)$db->query("SELECT COUNT(*) FROM post_comments WHERE content='locked-comment-probe'")->fetchColumn()===0,'Locked post accepts comment without password');
+            $ownerComment=namyu_save_post_comment($httpPostId,$owner,'owner-comment-probe');
+            $request('/board/notice?id='.$httpPostId,['action'=>'comment','csrf_token'=>$commentCsrf[1],'content'=>'member-comment-probe']);
+            $commentId=(int)$db->query("SELECT id FROM post_comments WHERE content='member-comment-probe'")->fetchColumn();
+            check($commentId>0,'Member comment not created');
+            $db->exec("UPDATE boards SET comment_permission='admin' WHERE slug='notice'");
+            $request('/board/notice?id='.$httpPostId,['action'=>'comment','csrf_token'=>$commentCsrf[1],'content'=>'restricted-comment-probe']);
+            check((int)$db->query("SELECT COUNT(*) FROM post_comments WHERE content='restricted-comment-probe'")->fetchColumn()===0,'Comment role permission bypassed');
+            $db->exec("UPDATE boards SET comment_permission='member' WHERE slug='notice'");
+            $request('/board/notice?id='.$httpPostId,['action'=>'edit-comment','csrf_token'=>$commentCsrf[1],'comment_id'=>$ownerComment,'content'=>'unauthorized-change']);
+            check(namyu_post_comment($httpPostId,$ownerComment,true)['content']==='owner-comment-probe','Member edited another author comment');
+            $request('/board/notice?id='.$httpPostId,['action'=>'edit-comment','csrf_token'=>$commentCsrf[1],'comment_id'=>$commentId,'content'=>'member-comment-edited']);
+            check(namyu_post_comment($httpPostId,$commentId,true)['content']==='member-comment-edited','Own comment edit failed');
+            $request('/board/notice?id='.$httpPostId,['action'=>'comment','csrf_token'=>$commentCsrf[1],'parent_id'=>$commentId,'content'=>'member-reply-probe']);
+            check((int)$db->query("SELECT parent_id FROM post_comments WHERE content='member-reply-probe'")->fetchColumn()===$commentId,'Reply parent not preserved');
+            $request('/board/notice?id='.$httpPostId,['action'=>'delete-comment','csrf_token'=>$commentCsrf[1],'comment_id'=>$commentId]);
+            check(namyu_post_comment($httpPostId,$commentId)===null,'Own comment deletion failed');
+            $unlockedPage=$request('/board/notice?id='.$lockedPostId,['action'=>'unlock','csrf_token'=>$commentCsrf[1],'post_password'=>'locked']);
+            check(str_contains($unlockedPage,'Attachment body'),'Correct post password failed');
+            check($request('/download?id='.$storedAttachment['id'])==='Review attachment content','Unlocked member attachment denied');
+            $db->exec("UPDATE boards SET read_permission='admin' WHERE slug='notice'");
+            $deniedBoard=$request('/board/notice',null,403);
+            check(str_contains($deniedBoard,'읽을 권한이 없습니다') && !str_contains($deniedBoard,'HTTP-written-post'), 'Movable region bypasses board read permissions');
+        } finally {unlink($uploadFile);if(is_array($storedAttachment)&&preg_match('/^[a-f0-9]{32}\.bin$/',$storedAttachment['storage_name'])===1)unlink(namyu_data_path('attachments/'.$storedAttachment['storage_name']));}
+        $smallPostServer=proc_open([PHP_BINARY,'-d','post_max_size=1K','-d','display_errors=0','-S','127.0.0.1:18974','-t','/var/www/html','/var/www/html/router.php'],[0=>['pipe','r'],1=>['file','/dev/null','a'],2=>['file','/dev/null','a']],$smallPostPipes);
+        try {
+            usleep(400000);
+            $curl=curl_init('http://127.0.0.1:18974/api/markdown/preview');
+            curl_setopt_array($curl,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>http_build_query(['content'=>str_repeat('x',2048)]),CURLOPT_TIMEOUT=>10]);
+            $tooLarge=curl_exec($curl);$tooLargeStatus=curl_getinfo($curl,CURLINFO_RESPONSE_CODE);curl_close($curl);
+            check($tooLargeStatus===413 && (json_decode((string)$tooLarge,true)['ok']??true)===false,'Oversized POST loses fields instead of returning 413 JSON');
+        } finally {proc_terminate($smallPostServer);proc_close($smallPostServer);}
+        echo "Authenticated HTTP tests passed: existing screens plus draft isolation/conflicts/publication, Markdown CSRF/XSS, attachment upload/bytes/password permissions, private preview permissions, oversized POST 413\n";
     }finally{proc_terminate($process);proc_close($process);unlink($cookieFile);}
     echo "Runtime integration tests passed: atomic menus, rollback, conflict, depth, menu rendering, editor, purchases, rewards, chat\n";
 }finally{
+    if(is_string($monsterImageStorage)&&is_file($monsterImageStorage))unlink($monsterImageStorage);
+    if(is_string($iconStorage)&&is_file($iconStorage))unlink($iconStorage);
     if($created)$root->exec('DROP DATABASE `'.$name.'`');
 }

@@ -1,4 +1,15 @@
 .page-picker{width:100%;padding:9px;border:1px solid #d8cedd;border-radius:8px;background:#fff;color:#403747}
+.canvas-block.is-board-region{display:block;text-align:left;cursor:grab;white-space:normal;overflow:hidden;border:1px solid #d9cfdf!important}
+.board-region-preview{width:100%;height:100%;padding:14px;font-family:var(--font-ui);pointer-events:none}
+.board-region-preview strong{display:block;font-size:1.1em;color:#685375}
+.board-region-preview p{margin:8px 0 20px;font-size:.7em;line-height:1.6;color:#9b8ba5}
+.board-region-preview-row{padding:16px 12px;border-top:1px solid #ece6ef;color:#84728f;font-size:.8em}
+.canvas-block.type-code{padding:0!important;overflow:hidden!important;isolation:isolate;contain:paint}
+.canvas-block .namyu-code-frame{pointer-events:none}
+.canvas-block .namyu-code-frame.is-running{pointer-events:auto}
+.code-editor-panel[hidden]{display:none!important}
+.code-editor-panel textarea{font-family:Consolas,monospace;font-size:12px;line-height:1.6;white-space:pre;resize:vertical;tab-size:2}
+.code-actions{display:flex;flex-wrap:wrap;gap:6px}
 .template-path{display:block;margin:7px 0 22px;color:#786d7e;word-break:break-all}
 .workspace-toolbar select{padding:5px 7px;border:1px solid #d8cedd;border-radius:6px;background:#fff}
 .editor-canvas.flow-mode{display:flex!important;position:relative;flex-direction:column;gap:12px;padding:20px;overflow:hidden!important}
@@ -17,3 +28,56 @@
 .viewport-controls button.active{border-color:#816d8e;background:#f0e9f5;color:#403747}
 .image-drop-help{margin-top:18px;padding:10px;border:1px dashed #c8b8d1;border-radius:9px;color:#786d7e;background:#faf7fc;font-size:.7rem}
 .canvas-block[data-linked="1"]{box-shadow:0 0 0 1px #816d8e40,0 8px 25px #40374714}
+.editor-properties{display:block;min-width:0;padding:18px 14px;background:#fff}
+#block-properties{display:grid;grid-template-columns:62px minmax(0,1fr);gap:0 14px;align-items:start;min-width:0}
+#block-properties[hidden],#empty-properties[hidden]{display:none!important}
+#block-properties>h2{grid-column:1/-1;margin:0 0 16px}
+#block-properties>[role="tabpanel"]{grid-column:2;grid-row:2;min-width:0;padding-bottom:8px}
+.editor-properties label:has(>input[type="checkbox"]){grid-template-columns:16px minmax(0,1fr);align-items:center;gap:7px;font-weight:500}
+.editor-properties label>input[type="checkbox"]{width:15px;height:15px;margin:0;padding:0;accent-color:#816d8e}
+.editor-properties label:has(>input[type="checkbox"])>small{grid-column:2;font-size:10px;line-height:1.6;color:#8b8190}
+.property-tabs{display:flex;flex-direction:column;gap:0;grid-column:1;grid-row:2;align-self:start;position:sticky;top:0;background:#f5f4f3;z-index:5;padding:0;border-radius:6px;overflow:hidden}
+.editor-properties .property-tabs button{flex:none;min-height:64px;border:0;border-left:3px solid transparent;background:#f5f4f3;border-radius:0;padding:14px 4px;color:#8b8580;letter-spacing:.02em;white-space:normal}
+.editor-properties .property-tabs button[aria-selected="true"]{background:#fff;border-left-color:#c88961;color:#a46e4b}
+.property-tabs button:focus-visible{outline:2px solid #c88961;outline-offset:-3px}
+#empty-properties{padding:4px 0 12px}
+#empty-properties p{margin:6px 0 0;color:#8b8190;font-size:12px;line-height:1.7}
+.editor-properties .layer-panel{margin-top:22px;padding-top:18px}
+.editor-properties .layer-panel>p{margin:6px 0 14px;color:#8b8190;font-size:11px;line-height:1.7}
+.editor-properties .layer-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:6px 0;border-bottom:1px solid #f0edf2}
+.editor-properties .layer-select{width:100%;border:1px solid transparent;border-radius:6px;background:transparent;padding:5px 6px}
+.editor-properties .layer-select:hover{background:#f7f5f8}
+.editor-properties .layer-select.active{background:#f0eaf4;border-color:#e0d5e7}
+.editor-properties .layer-thumbnail{flex-basis:28px;width:28px;height:28px;border-color:#e8e1ec;border-radius:5px;color:#82728c;background:#faf8fc}
+.editor-properties .layer-order-controls{gap:3px}
+.editor-properties .layer-order-controls input[type="number"]{width:40px;height:28px;border-color:#e8e1ec;border-radius:5px;text-align:center;color:#7c7083;background:#faf9fb}
+.editor-properties .layer-order-controls button{width:24px;height:28px;border-color:transparent;border-radius:5px;background:transparent;color:#93859c;padding:0;text-align:center}
+.editor-properties .layer-order-controls button:hover:not(:disabled){background:#f0eaf4;color:#624b72}
+.editor-properties .layer-order-controls button:disabled{opacity:.3}
+.canvas-block.is-editing-text{cursor:text;user-select:text;touch-action:auto}
+.canvas-block .block-content[contenteditable]{display:block;width:100%;min-height:1em;white-space:pre-wrap;outline:none;user-select:text;cursor:text;overflow-wrap:anywhere}
+[role="tabpanel"][hidden]{display:none!important}
+.selection-tools{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+.selection-tools button{border:1px solid #ded3e4;border-radius:6px;background:#fff;padding:6px;color:#403747}
+.snap-guide{position:absolute;pointer-events:none;z-index:2000;background:#b65ac6}
+.snap-x{top:0;bottom:0;width:1px}
+.snap-y{left:0;right:0;height:1px}
+.editor-hidden-block{opacity:.4;outline:2px dashed #816d8e}
+.editor-grid-settings,.editor-token-settings{display:grid;gap:8px;margin-top:16px}
+.editor-token-settings small{color:#6f6675}
+.editor-properties .property-tabs button{font-size:12px;padding:8px 4px;white-space:nowrap}
+.editor-grid-settings input{width:100%;min-width:0}
+.editor-workspace{min-width:0;max-width:100%;overflow:hidden}
+.canvas-frame{min-width:0;max-width:100%;overflow:auto}
+@media(max-width:900px){
+.editor-topbar{min-width:0;max-width:100%;overflow:hidden}
+.editor-actions{min-width:0!important;max-width:100%;overflow-x:auto}
+.workspace-toolbar{min-width:0;max-width:100%;overflow-x:auto;flex-wrap:nowrap}
+.workspace-toolbar>*{flex-shrink:0}
+}
+@media(min-width:901px){
+[data-property-toggle]{display:none}
+}
+@media(max-width:900px){
+.editor-shell.properties-open .editor-properties{left:auto;right:8px;width:min(360px,calc(100vw - 16px));max-height:70vh;overflow:auto}
+}

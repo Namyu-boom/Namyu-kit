@@ -1,7 +1,13 @@
-.tmp-avocado/
+.tmp-*/
+dist/
 .review-tools/
 globals.properties
 data/installed.lock
+data/restore.lock
+data/database.php
+data/attachments/
+data/backups/
+data/review-*.json
 data/uploads/*
 !data/uploads/.gitkeep
 *.log

@@ -20,6 +20,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         namyu_delete_explore_region(max(0, (int) ($_POST['region_id'] ?? 0)));
         namyu_redirect('/admin/explore?saved=1');
     } else {
+        $newIcon=null;
+        if(($_FILES['icon']['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_NO_FILE){$newIcon=namyu_store_uploaded_image($_FILES['icon']);if($newIcon===null)$error='지역 아이콘 이미지 파일을 확인해 주세요.';}
+        if(!namyu_valid_numeric_fields(['size'=>$_POST['iconSize']??32],['size'=>[16,160]]))$error='아이콘 크기는 16~160px로 입력해 주세요.';
         if (($_FILES['image']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
             $image = namyu_store_uploaded_image($_FILES['image'] ?? null);
             if ($image === null) {
@@ -31,7 +34,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($error === '') {
             $saved = namyu_save_explore_region($_POST, max(0, (int) ($_POST['region_id'] ?? 0)) ?: null);
             if ($saved !== null) {
-                namyu_redirect('/admin/explore?saved=1');
+                $existingIcon=namyu_adventure_config()['map']['icons'][$saved]??[];
+                namyu_save_region_icon($saved,isset($_POST['remove_icon'])?'':($newIcon??$existingIcon['image']??''),(int)($_POST['iconSize']??$existingIcon['size']??32));
+                namyu_redirect('/admin/adventure?tab=outcomes&region='.$saved.'&saved=1');
             }
             $error = '입력한 이름과 내용을 확인해 주세요.';
         }
@@ -39,6 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 $regions = namyu_explore_regions(true);
 $items = namyu_items(true);
+$editingIcon=namyu_adventure_config()['map']['icons'][$editId]??[];
 $showForm =
     $editId > 0 ||
     isset($_GET['new']) ||
@@ -58,7 +64,7 @@ if ($error !== '' && $showForm) {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>탐색 관리 · NAMYU KIT</title>
-        <link rel="stylesheet" href="/assets/css/core/base.css?v=20261014-21" />
+        <link rel="stylesheet" href="/assets/css/core/base.css?v=20261015-3" />
         <link rel="stylesheet" href="/assets/css/admin/admin.css?v=20261014-21" />
         <link rel="stylesheet" href="/assets/css/admin/admin-boards.css" />
         <link rel="stylesheet" href="/assets/css/admin/admin-board-pages.css" />
@@ -74,6 +80,7 @@ if ($error !== '' && $showForm) {
                     <div>
                         <p>탐색</p>
                         <h1>탐색 관리</h1>
+                        <a href="/admin/adventure">조사 지점 · 조합법 · 몬스터 관리</a>
                         <span>지역, 조건, 보상을 관리합니다.</span>
                     </div>
                     <a href="/explore" target="_blank" rel="noopener">탐색 보기 ↗</a>
@@ -97,6 +104,7 @@ if ($error !== '' && $showForm) {
                         <input type="hidden" name="csrf_token" value="<?= $escape(namyu_csrf_token()) ?>" />
                         <input type="hidden" name="region_id" value="<?= (int) ($editing['id'] ?? 0) ?>" />
                         <div class="field-grid">
+                            <p class="full">지역에는 이름·이미지를 설정합니다. 보상과 조우는 지역에 연결된 탐색 결과마다 설정합니다.<?php if($editId>0): ?> <a href="/admin/adventure?tab=outcomes&amp;region=<?= $editId ?>">이 지역의 탐색 결과 관리 →</a><?php else: ?> 지역을 저장한 뒤 결과를 등록해 주세요.<?php endif; ?></p>
                             <label>
                                 이름
                                 <input name="name" maxlength="120" required value="<?= $escape($editing['name'] ?? '') ?>" />
@@ -109,32 +117,15 @@ if ($error !== '' && $showForm) {
                                     <option value="hidden" <?= ($editing['status'] ?? '') === 'hidden' ? ' selected' : '' ?>>숨김</option>
                                 </select>
                             </label>
-                            <label>
-                                보상 아이템
-                                <select name="rewardItemId">
-                                    <option value="0">없음</option>
-                                    <?php foreach($items as $item): ?>
-                                    <option value="<?= (int) $item['id'] ?>" <?= (int) ($editing['rewardItemId'] ?? 0) === (int) $item['id'] ? ' selected' : '' ?>><?= $escape($item['name']) ?></option>
-                                    <?php endforeach; ?>
-                                </select>
-                            </label>
-                            <label>
-                                보상 수량
-                                <input type="number" name="rewardQuantity" min="0" max="999" value="<?= (int) ($editing['rewardQuantity'] ?? 0) ?>" />
-                            </label>
-                            <label>
-                                보상 재화
-                                <input type="number" name="rewardCurrency" min="0" max="1000000" value="<?= (int) ($editing['rewardCurrency'] ?? 0) ?>" />
-                            </label>
-                            <label class="full">
-                                조건
-                                <input name="requirement" maxlength="255" value="<?= $escape($editing['requirement'] ?? '') ?>" />
-                            </label>
+                            <input type="hidden" name="rewardItemId" value="<?= (int)($editing['rewardItemId']??0) ?>"><input type="hidden" name="rewardQuantity" value="<?= (int)($editing['rewardQuantity']??0) ?>"><input type="hidden" name="rewardCurrency" value="<?= (int)($editing['rewardCurrency']??0) ?>"><input type="hidden" name="requirement" value="<?= $escape($editing['requirement']??'') ?>">
                             <input type="hidden" name="imagePath" value="<?= $escape($editing['imagePath'] ?? '') ?>" />
                             <label class="full">
                                 이미지 첨부
                                 <input type="file" name="image" accept="image/png,image/jpeg,image/webp,image/gif" />
                             </label>
+                            <label>지역 아이콘 이미지<input type="file" name="icon" accept="image/png,image/jpeg,image/webp,image/gif"></label>
+                            <label>지도 아이콘 크기 (px)<input name="iconSize" type="number" min="16" max="160" step="1" value="<?= (int)($editingIcon['size']??32) ?>" required></label>
+                            <?php if(!empty($editingIcon['image'])): ?><div><img src="<?= $escape($editingIcon['image']) ?>" width="48" height="48" alt="현재 지역 아이콘"><label><input type="checkbox" name="remove_icon">아이콘 삭제</label></div><?php endif; ?>
                             <label class="full">
                                 설명
                                 <textarea name="description" rows="8"><?= $escape($editing['description'] ?? '') ?></textarea>
@@ -158,9 +149,10 @@ if ($error !== '' && $showForm) {
                         <article>
                             <div>
                                 <strong><?= $escape($region['name']) ?></strong>
-                                <span><?= $escape($region['status']) ?> · 보상 <?= $escape($region['rewardName'] ?? '없음') ?> <?= (int) $region['rewardQuantity'] ?> · 재화 <?= (int) ($region['rewardCurrency'] ?? 0) ?></span>
+                                <span><?= $escape($region['status']) ?> · 연결된 탐색 결과 <?= count(array_filter(namyu_adventure_config()['outcomes']??[],static fn($entry)=>(int)$entry['region']===(int)$region['id'])) ?>개</span>
                             </div>
                             <div class="row-actions">
+                                <a href="/admin/adventure?tab=outcomes&amp;region=<?= (int)$region['id'] ?>">탐색 결과 관리</a>
                                 <a href="/admin/explore?edit=<?= (int) $region['id'] ?>">수정</a>
                                 <form method="post" onsubmit="return confirm('이 지역을 삭제할까요?');">
                                     <input type="hidden" name="csrf_token" value="<?= $escape(namyu_csrf_token()) ?>" />

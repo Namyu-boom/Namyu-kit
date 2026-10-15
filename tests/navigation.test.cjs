@@ -2,7 +2,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const {JSDOM}=require('../.review-tools/node_modules/jsdom');
-const source=name=>fs.readFileSync(path.join(__dirname,'../public/assets/js/',name),'utf8');
+const source=name=>fs.readFileSync(path.join(__dirname,'../public/assets/js/',name === 'form-confirm.js' ? 'feature/' + name : 'admin/' + name),'utf8');
 const settle=()=>new Promise(resolve=>setTimeout(resolve,20));
 const card=(id,parent,label)=>`<article data-menu-card data-menu-id="${id}"><input data-menu-id-input name="menu_id[]" value="${id}"><input data-parent-input name="parent_id[]" value="${parent}"><div class="menu-card-number"><span></span></div><div class="menu-card-fields"><input name="menu_label[]" value="${label}"><select data-destination><option value="/home">Home</option></select><select name="visibility[]"><option value="all">All</option></select><div class="template-choice"><select data-feature><option value=""></option><option value="board">Board</option></select><select data-template><option value=""></option><option value="board-list" data-feature="board" data-path="/home">Board list</option></select><input type="checkbox" data-apply><p data-template-help></p><a data-template-preview></a><div class="template-status"><span>Applied</span></div></div></div><button type="button" data-tree="up"></button><button type="button" data-tree="down"></button><button type="button" data-tree="indent"></button><button type="button" data-tree="outdent"></button><button type="button" data-clear-menu></button><button name="save_one" value="${id}"></button></article>`;
 (async()=>{

@@ -35,7 +35,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             namyu_redirect('/admin/members?edit=' . $id . '&saved=1');
         } else {
             $error =
-                $action === 'password' ? '비밀번호는 8자 이상으로 입력해 주세요.' : '회원 정보를 저장하지 못했습니다.';
+                $action === 'password' ? '비밀번호는 8자 이상, 72바이트 이하로 입력해 주세요.' : '회원 정보를 저장하지 못했습니다. 마지막 활성 소유자는 해제하거나 정지할 수 없습니다.';
         }
     }
 }
@@ -77,7 +77,7 @@ $showDetail = $createMode || $editId > 0 || $_SERVER['REQUEST_METHOD'] === 'POST
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>회원 관리 · NAMYU KIT</title>
-        <link rel="stylesheet" href="/assets/css/core/base.css?v=20261014-21" />
+        <link rel="stylesheet" href="/assets/css/core/base.css?v=20261015-3" />
         <link rel="stylesheet" href="/assets/css/admin/admin.css?v=20261014-21" />
         <link rel="stylesheet" href="/assets/css/admin/admin-boards.css" />
         <link rel="stylesheet" href="/assets/css/admin/admin-board-pages.css" />

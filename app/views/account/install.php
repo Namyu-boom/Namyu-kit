@@ -2,7 +2,7 @@
 declare(strict_types=1);
 $escape = static fn(mixed $value): string => namyu_escape($value);
 $error = '';
-$installed = (namyu_db_configured() || namyu_is_install_locked()) && !isset($databaseError);
+$installed = namyu_db_configured() || namyu_is_install_locked();
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $installed) {
     http_response_code(403);
     $error = '설치가 이미 완료되었습니다.';
@@ -26,25 +26,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $installed) {
             $config['username'] === '' ||
             $adminName === '' ||
             !filter_var($adminEmail, FILTER_VALIDATE_EMAIL) ||
-            strlen($adminPassword) < 10
+            mb_strlen($adminPassword) < 10 || strlen($adminPassword) > 72
         ) {
-            $error = 'DB 정보와 관리자 정보를 확인해 주세요. 관리자 비밀번호는 10자 이상이어야 합니다.';
+            $error = 'DB 정보와 관리자 정보를 확인해 주세요. 관리자 비밀번호는 10자 이상, 72바이트 이하여야 합니다.';
         } else {
             try {
-                namyu_connect($config);
-                $contents = "<?php\ndeclare(strict_types=1);\nreturn " . var_export($config, true) . ";\n";
-                $path = namyu_data_path('database.php');
-                if (file_put_contents($path, $contents, LOCK_EX) === false) {
-                    throw new RuntimeException('설정 파일을 저장하지 못했습니다.');
-                }
-                namyu_migrate();
-                $db = namyu_db();
-                $hash = password_hash($adminPassword, PASSWORD_DEFAULT);
-                $stmt = $db->prepare(
-                    'INSERT INTO users (username,email,display_name,password_hash,role,active) VALUES (?,?,?,? ,"owner",1) ON DUPLICATE KEY UPDATE email=VALUES(email),display_name=VALUES(display_name),password_hash=VALUES(password_hash),role="owner",active=1',
-                );
-                $stmt->execute([$adminName, $adminEmail, '관리자', $hash]);
-                namyu_write_install_lock();
+                namyu_install_site($config, $adminName, $adminEmail, $adminPassword);
                 namyu_redirect('/login/?next=/admin/');
             } catch (Throwable $exception) {
                 $error = 'MariaDB에 연결하거나 설치할 수 없습니다. 접속 정보와 DB 권한을 확인해 주세요.';
@@ -59,7 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $installed) {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>NAMYU KIT 설치</title>
-        <link rel="stylesheet" href="/assets/css/core/base.css?v=20261014-21" />
+        <link rel="stylesheet" href="/assets/css/core/base.css?v=20261015-3" />
         <link rel="stylesheet" href="/assets/css/admin/admin.css?v=20261014-21" />
     </head>
     <body class="admin-page">
@@ -67,8 +54,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $installed) {
             <a class="admin-brand" href="/">NAMYU KIT</a>
             <?php if($installed): ?>
             <form>
+                <?php if(isset($databaseError)): ?>
+                <h1>DB 연결 오류</h1>
+                <p>기존 설치 설정을 확인해 주세요. 연결 오류가 있어도 재설치는 허용하지 않습니다.</p>
+                <?php else: ?>
                 <h1>설치 완료</h1>
                 <p>MariaDB 설정이 완료되어 있습니다.</p>
+                <?php endif; ?>
                 <a href="/home">홈페이지로 이동</a>
             </form>
             <?php else: ?>

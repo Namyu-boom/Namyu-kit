@@ -1,4 +1,7 @@
 .admin-page{background:#e8dfed;color:#403747}
+.stat-admin-section{margin-top:28px}
+.admin-card .derived-form{flex:1;display:grid;gap:8px}
+.derived-add{margin-top:12px;border-top:1px dashed #ded3e4;padding-top:16px}
 .admin-login{display:grid;min-height:100vh;place-items:center;padding:24px}
 .admin-brand{font-weight:950;letter-spacing:.08em;text-decoration:none}
 .admin-login>.admin-brand{position:absolute;top:28px;left:32px}

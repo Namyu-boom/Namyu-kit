@@ -1,0 +1,6 @@
+.inventory-selector,.inventory-action{display:flex;align-items:end;flex-wrap:wrap;gap:10px;margin:16px 0}
+.inventory-selector label,.inventory-action label{display:grid;gap:6px;min-width:0;max-width:100%}
+.inventory-selector select,.inventory-action input,.inventory-action select{max-width:100%;padding:8px;border:1px solid #d7d3d0;border-radius:6px;background:white;color:inherit}
+.inventory-action input{width:80px}
+.inventory-panel{padding:20px;background:#faf9f7;border:1px solid #e6e3df;border-radius:10px;margin:20px 0;overflow-wrap:anywhere}
+.inventory-panel p{font-size:14px;line-height:1.7}
