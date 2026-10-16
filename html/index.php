@@ -601,6 +601,66 @@ if (in_array($path, ['/adventure', '/admin/adventure'], true)) {
     require dirname(__DIR__) . '/app/views/explore/adventure.php';
     exit();
 }
+if ($path === "/explore/poll") {
+    while (ob_get_level() > 0) {
+        ob_end_clean();
+    }
+    header("Content-Type: application/json; charset=utf-8");
+    header("Cache-Control: no-store");
+    $pollRegion = max(0, (int) ($_GET["region"] ?? 0));
+    $pollAfter = max(0, (int) ($_GET["after"] ?? 0));
+    $pollUser = namyu_current_user();
+    $publishedRegions = array_column(namyu_explore_regions(false), "id");
+    if (!in_array($pollRegion, $publishedRegions)) {
+        http_response_code(403);
+        echo json_encode(["error" => "지역을 확인해 주세요."]);
+        exit();
+    }
+    if ($_SERVER["REQUEST_METHOD"] === "POST" && ($pollUser === null || !namyu_verify_csrf())) {
+        http_response_code(403);
+        echo json_encode(["error" => "로그인과 요청 권한을 확인해 주세요."]);
+        exit();
+    }
+    if ($pollUser !== null && $pollRegion > 0) {
+        namyu_touch_presence((int) $pollUser["id"], "explore:" . $pollRegion);
+        if (
+            $_SERVER["REQUEST_METHOD"] === "POST" &&
+            ($_POST["action"] ?? "") === "say" &&
+            namyu_verify_csrf()
+        ) {
+            if (!namyu_post_region_message((int) $pollUser["id"], $pollRegion, (string) ($_POST["body"] ?? ""))) {
+                http_response_code(422);
+                echo json_encode(["error" => "내용을 확인해 주세요."]);
+                exit();
+            }
+        }
+    }
+    $pollMessages = namyu_region_messages($pollRegion, 50, $pollAfter);
+    $pollOnline = namyu_online_characters("explore:" . $pollRegion);
+    echo json_encode(
+        [
+            "messages" => array_map(
+                static fn(array $m): array => [
+                    "id" => (int) $m["id"],
+                    "name" => (string) ($m["characterName"] ?: ($m["authorName"] ?: "알 수 없음")),
+                    "image" => (string) ($m["characterImage"] ?? ""),
+                    "body" => (string) $m["body"],
+                    "time" => substr((string) $m["createdAt"], 11, 5),
+                ],
+                $pollMessages,
+            ),
+            "online" => array_map(
+                static fn(array $o): array => [
+                    "name" => (string) ($o["characterName"] ?: '캐릭터 미등록'),
+                    "image" => (string) ($o["characterImage"] ?? ""),
+                ],
+                $pollOnline,
+            ),
+        ],
+        JSON_UNESCAPED_UNICODE,
+    );
+    exit();
+}
 if ($path === "/explore") {
     require dirname(__DIR__) . "/app/views/explore/explore.php";
     exit();

@@ -114,6 +114,7 @@ $templateFunctions = namyu_template_functions($pageKey);
                     ) ?>">이력</a>
                     <button type="button" data-action="undo">실행 취소</button>
                     <button type="button" data-action="redo">다시 실행</button>
+                    <button type="button" data-action="save">저장</button>
                     <button class="primary" type="button" data-action="publish">공개하기</button>
                 </div>
             </header>
@@ -319,6 +320,6 @@ $templateFunctions = namyu_template_functions($pageKey);
         </div>
         <script src="/assets/js/editor/editor-model.js?v=20261015-7" defer></script>
         <script src="/assets/js/editor/editor-tools.js?v=20261015-7" defer></script>
-        <script src="/assets/js/editor/page-editor.js?v=20261015-11" defer></script>
+        <script src="/assets/js/editor/page-editor.js?v=20261015-15" defer></script>
     </body>
 </html>

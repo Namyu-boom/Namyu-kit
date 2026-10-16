@@ -11,3 +11,44 @@
 .adventure-clue{white-space:pre-wrap}
 .adventure-monster-image{display:block;width:100%;height:200px;object-fit:contain;margin-bottom:16px;border-radius:8px;background:#f2f2f0}
 .adventure-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:16px}
+/* --- web-game battle UI --- */
+.battle-stage{background:linear-gradient(160deg,#20222e 0%,#2d2a3d 100%);color:#f3f1f8;border-radius:16px;padding:20px;display:grid;gap:16px;box-shadow:0 14px 40px rgba(20,18,35,.35)}
+.battle-topbar{display:flex;justify-content:space-between;align-items:center}
+.battle-turn{font-size:13px;letter-spacing:.08em;opacity:.8}
+.battle-status-badge{font-size:12px;font-weight:700;padding:4px 12px;border-radius:999px;background:rgba(255,255,255,.14)}
+.battle-status-badge.is-won{background:#2f9e6f}.battle-status-badge.is-lost{background:#c0485a}.battle-status-badge.is-fled{background:#8a7d53}
+.battle-enemy{display:grid;gap:14px;justify-items:center;text-align:center}
+.battle-portrait{width:200px;height:200px;border-radius:16px;background:radial-gradient(circle at 50% 35%,#3c3a52,#222231);display:flex;align-items:center;justify-content:center;overflow:hidden;border:1px solid rgba(255,255,255,.08)}
+.battle-portrait img{width:100%;height:100%;object-fit:contain}
+.battle-portrait-fallback{font-size:84px}
+.battle-stage.is-active .battle-portrait{animation:battle-breathe 2.4s ease-in-out infinite}
+@keyframes battle-breathe{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+.battle-hpblock{width:100%;max-width:520px;margin:0 auto;display:grid;gap:4px}
+.battle-hplabel{display:flex;justify-content:space-between;font-size:13px;margin-top:6px}
+.battle-hpbar{width:100%;height:16px;border-radius:999px;appearance:none;-webkit-appearance:none;background:rgba(0,0,0,.35);overflow:hidden}
+.battle-hpbar::-webkit-meter-bar{background:rgba(0,0,0,.35);border:0;border-radius:999px;height:16px}
+.battle-hpbar.is-enemy::-webkit-meter-optimum-value{background:linear-gradient(90deg,#ff7a7a,#e2435a)}
+.battle-hpbar.is-hp::-webkit-meter-optimum-value{background:linear-gradient(90deg,#7ee0a0,#36b56f)}
+.battle-hpbar.is-mp::-webkit-meter-optimum-value{background:linear-gradient(90deg,#8ab6ff,#4f7fe0)}
+.battle-hpbar::-webkit-meter-suboptimum-value{background:linear-gradient(90deg,#ffd27a,#e0a24f)}
+.battle-hpbar::-webkit-meter-even-less-good-value{background:linear-gradient(90deg,#ff7a7a,#e2435a)}
+.battle-hpbar::-moz-meter-bar{border-radius:999px}
+.battle-hpbar.is-enemy::-moz-meter-bar{background:linear-gradient(90deg,#ff7a7a,#e2435a)}
+.battle-hpbar.is-hp::-moz-meter-bar{background:linear-gradient(90deg,#7ee0a0,#36b56f)}
+.battle-hpbar.is-mp::-moz-meter-bar{background:linear-gradient(90deg,#8ab6ff,#4f7fe0)}
+.battle-mystats{font-size:13px;opacity:.85;margin-top:8px;text-align:center}
+.battle-log{background:rgba(0,0,0,.28);border-radius:10px;padding:12px 16px;margin:0;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.battle-commands{display:grid;gap:14px}
+.battle-command-group h3{font-size:13px;opacity:.75;margin:0 0 8px;letter-spacing:.05em}
+.battle-command-row{display:flex;flex-wrap:wrap;gap:10px}
+.battle-command-row form{margin:0}
+.battle-cmd{display:inline-flex;flex-direction:column;align-items:center;gap:2px;min-width:92px;padding:12px 16px;border:0;border-radius:12px;background:#4a4766;color:#fff;font:inherit;font-weight:600;cursor:pointer;text-decoration:none;transition:transform .08s,filter .12s}
+.battle-cmd:hover{filter:brightness(1.12)}.battle-cmd:active{transform:translateY(1px)}
+.battle-cmd:disabled{opacity:.45;cursor:not-allowed}
+.battle-cmd small{font-weight:400;font-size:11px;opacity:.85}
+.battle-cmd-icon{font-size:22px}
+.battle-cmd.is-attack{background:#c0485a}.battle-cmd.is-defend{background:#4f7f99}.battle-cmd.is-flee{background:#6b6678}
+.battle-cmd.is-skill{background:#5a4f99}.battle-cmd.is-item{background:#3f8a6a}
+.battle-hint{font-size:12px;opacity:.7;margin:4px 0 0}
+.battle-result-actions{display:flex;justify-content:center}
+.battle-monster-card .battle-start-btn{background:#c0485a}

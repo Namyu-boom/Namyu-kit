@@ -427,6 +427,7 @@ function namyu_migrate(): void
         'CREATE TABLE IF NOT EXISTS fish_entries (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, spot_id BIGINT UNSIGNED NOT NULL, item_id BIGINT UNSIGNED NULL, name VARCHAR(120) NOT NULL, probability SMALLINT UNSIGNED NOT NULL DEFAULT 100, description TEXT NOT NULL, status ENUM("draft","published","hidden") NOT NULL DEFAULT "published", CONSTRAINT fk_fish_spot FOREIGN KEY (spot_id) REFERENCES fishing_spots(id) ON DELETE CASCADE, CONSTRAINT fk_fish_item FOREIGN KEY (item_id) REFERENCES economy_items(id) ON DELETE SET NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
         'CREATE TABLE IF NOT EXISTS fishing_logs (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, user_id BIGINT UNSIGNED NOT NULL, spot_id BIGINT UNSIGNED NOT NULL, fish_id BIGINT UNSIGNED NULL, item_id BIGINT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT fk_fishing_log_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE, CONSTRAINT fk_fishing_log_spot FOREIGN KEY (spot_id) REFERENCES fishing_spots(id) ON DELETE CASCADE, CONSTRAINT fk_fishing_log_fish FOREIGN KEY (fish_id) REFERENCES fish_entries(id) ON DELETE SET NULL, CONSTRAINT fk_fishing_log_item FOREIGN KEY (item_id) REFERENCES economy_items(id) ON DELETE SET NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
         'CREATE TABLE IF NOT EXISTS spot_messages (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, spot_id BIGINT UNSIGNED NOT NULL, user_id BIGINT UNSIGNED NULL, body VARCHAR(500) NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX spot_message_list (spot_id,id), CONSTRAINT fk_spot_message_spot FOREIGN KEY (spot_id) REFERENCES fishing_spots(id) ON DELETE CASCADE, CONSTRAINT fk_spot_message_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+        'CREATE TABLE IF NOT EXISTS region_messages (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, region_id BIGINT UNSIGNED NOT NULL, user_id BIGINT UNSIGNED NULL, body VARCHAR(500) NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX region_message_list (region_id,id), CONSTRAINT fk_region_message_region FOREIGN KEY (region_id) REFERENCES explore_regions(id) ON DELETE CASCADE, CONSTRAINT fk_region_message_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
         'CREATE TABLE IF NOT EXISTS presence (context VARCHAR(80) NOT NULL, user_id BIGINT UNSIGNED NOT NULL, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, PRIMARY KEY (context,user_id), INDEX presence_recent (context,updated_at), CONSTRAINT fk_presence_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
         'CREATE TABLE IF NOT EXISTS chat_rooms (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, title VARCHAR(160) NOT NULL, room_type ENUM("direct","group") NOT NULL DEFAULT "group", created_by BIGINT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, CONSTRAINT fk_chat_room_creator FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
         'CREATE TABLE IF NOT EXISTS chat_members (room_id BIGINT UNSIGNED NOT NULL, user_id BIGINT UNSIGNED NOT NULL, role ENUM("member","owner") NOT NULL DEFAULT "member", last_read_message_id BIGINT UNSIGNED NOT NULL DEFAULT 0, joined_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (room_id,user_id), CONSTRAINT fk_chat_member_room FOREIGN KEY (room_id) REFERENCES chat_rooms(id) ON DELETE CASCADE, CONSTRAINT fk_chat_member_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
@@ -1790,6 +1791,50 @@ function namyu_post_spot_message(int $userId, int $spotId, string $body): bool
     $stmt = namyu_db()->prepare('INSERT INTO spot_messages (spot_id,user_id,body) VALUES (?,?,?)');
     return $stmt->execute([$spotId, $userId, $body]);
 }
+function namyu_region_messages(int $regionId, int $limit = 50, int $afterId = 0): array
+{
+    if ($regionId < 1) {
+        return [];
+    }
+    $limit = max(1, min(200, $limit));
+    $viewer = (int) (namyu_current_user()['id'] ?? 0);
+    $where =
+        'm.region_id=? AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.user_id=' .
+        $viewer .
+        ' AND ub.blocked_id=m.user_id) OR (ub.blocked_id=' .
+        $viewer .
+        ' AND ub.user_id=m.user_id))';
+    $params = [$regionId];
+    if ($afterId > 0) {
+        $where .= ' AND m.id>?';
+        $params[] = $afterId;
+    }
+    $stmt = namyu_db()->prepare(
+        'SELECT m.id,m.body,m.created_at AS createdAt,u.display_name AS authorName,' .
+            '(SELECT name FROM characters WHERE owner_id=m.user_id AND status="approved" ORDER BY id LIMIT 1) AS characterName,' .
+            '(SELECT image_path FROM characters WHERE owner_id=m.user_id AND status="approved" ORDER BY id LIMIT 1) AS characterImage ' .
+            'FROM region_messages m LEFT JOIN users u ON u.id=m.user_id WHERE ' .
+            $where .
+            ' ORDER BY m.id DESC LIMIT ' .
+            $limit,
+    );
+    $stmt->execute($params);
+    return array_reverse($stmt->fetchAll() ?: []);
+}
+function namyu_post_region_message(int $userId, int $regionId, string $body): bool
+{
+    $body = mb_substr(trim($body), 0, 500);
+    if ($userId < 1 || $regionId < 1 || $body === '') {
+        return false;
+    }
+    $stmt = namyu_db()->prepare('SELECT id FROM explore_regions WHERE id=? AND status="published"');
+    $stmt->execute([$regionId]);
+    if ($stmt->fetchColumn() === false) {
+        return false;
+    }
+    $stmt = namyu_db()->prepare('INSERT INTO region_messages (region_id,user_id,body) VALUES (?,?,?)');
+    return $stmt->execute([$regionId, $userId, $body]);
+}
 function namyu_chat_rooms(?int $userId = null, bool $admin = false): array
 {
     if ($admin) {
@@ -2060,6 +2105,7 @@ function namyu_backup_tables(): array
         'fish_entries',
         'fishing_logs',
         'spot_messages',
+        'region_messages',
         'presence',
         'chat_rooms',
         'chat_members',

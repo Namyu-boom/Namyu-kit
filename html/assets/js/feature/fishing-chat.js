@@ -3,7 +3,8 @@
     if (!root) {
         return;
     }
-    const spot = root.dataset.spot;
+    const channelId = root.dataset.channel || root.dataset.spot;
+    const param = root.dataset.param || 'spot';
     const pollUrl = root.dataset.poll || '/fishing/poll';
     const log = root.querySelector('[data-chat-log]');
     const online = root.querySelector('[data-online]');
@@ -92,7 +93,7 @@
             return;
         }
         busy = true;
-        fetch(`${pollUrl}?spot=${encodeURIComponent(spot)}&after=${last}`, {
+        fetch(`${pollUrl}?${param}=${encodeURIComponent(channelId)}&after=${last}`, {
             headers: { Accept: 'application/json' },
         })
             .then((r) => {

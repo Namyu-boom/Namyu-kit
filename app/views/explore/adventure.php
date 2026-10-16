@@ -52,7 +52,7 @@ if ($admin) { require __DIR__ . '/../admin/admin-adventure.php'; return; }
 ?>
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>조사 · 조합 · 전투</title>
-<link rel="stylesheet" href="/assets/css/core/base.css?v=20261015-3"><link rel="stylesheet" href="/assets/css/feature/adventure.css?v=20261015-2"></head>
+<link rel="stylesheet" href="/assets/css/core/base.css?v=20261015-3"><link rel="stylesheet" href="/assets/css/feature/adventure.css?v=20261015-3"></head>
 <body><main class="adventure-shell">
 <nav><a href="/home">홈</a><a href="/explore">탐색</a><a href="/inventory">인벤토리</a><?php if (namyu_is_admin()): ?><a href="<?= $admin ? '/adventure' : '/admin/adventure' ?>"><?= $admin ? '플레이 화면' : '조사·조합·전투 관리' ?></a><?php endif; ?></nav>
 <h1><?= $admin ? '조사 · 조합 · 전투 관리' : '조사 · 조합 · 전투' ?></h1>
@@ -71,12 +71,70 @@ if ($admin) { require __DIR__ . '/../admin/admin-adventure.php'; return; }
 <?php foreach ($config['recipes'] ?? [] as $id => $recipe): ?><article><h3><?= $escape($recipe['name']) ?></h3><p><?= $escape($itemNames[$recipe['material']] ?? '사용 불가') ?> × <?= (int) $recipe['quantity'] ?> → <?= $escape($itemNames[$recipe['result']] ?? '사용 불가') ?> × <?= (int) $recipe['output'] ?></p><p>성공률 <?= (int)($recipe['successRate']??100) ?>% · 실패 시 재료 <?= ($recipe['consumeOnFailure']??true)?'소모':'보존' ?></p><form method="post"><?php $formFields('craft', $id); ?><button>조합하기</button></form></article><?php endforeach; ?>
 <?php if (empty($config['recipes'])): ?><p>등록된 조합법이 없습니다.</p><?php endif; ?></section>
 <section><h2>전투</h2>
-<?php $battle = $state['battle'] ?? []; if ($battle): ?><article><?php if(!empty($battle['monster']['image'])): ?><img class="adventure-monster-image" src="<?= $escape($battle['monster']['image']) ?>" alt="<?= $escape($battle['monster']['name']) ?>"><?php endif; ?><h3><?= $escape($battle['monster']['name']) ?></h3><p>내 체력 <?= (int) $battle['hp'] ?> / <?= (int)($battle['stats']['hp']??100) ?> · 마력 <?= (int)($battle['mp']??0) ?> / <?= (int)($battle['stats']['mp']??0) ?></p><p>상대 체력 <?= (int) $battle['enemyHp'] ?> / <?= (int) $battle['monster']['hp'] ?></p><p>내 공격 <?= (int)($battle['stats']['attack']??12) ?> · 방어 <?= (int)($battle['stats']['defense']??0) ?></p><p><?= (int) $battle['turn'] ?>턴 · <?= $escape(['active'=>'진행 중','won'=>'승리','lost'=>'패배','fled'=>'도주'][$battle['status']] ?? '') ?></p></article><?php endif; ?>
-<?php if (($battle['status'] ?? '') === 'active'): ?><div class="adventure-actions"><?php foreach (['attack'=>'공격','defend'=>'방어','flee'=>'도주'] as $action=>$label): ?><form method="post"><?php $formFields($action); ?><button><?= $escape($label) ?></button></form><?php endforeach; ?></div>
-<?php foreach($battle['skills']??[] as $skillId=>$skill): ?><form method="post"><?php $formFields('skill',$skillId); ?><button <?= ($battle['mp']??0)<$skill['manaCost']?'disabled':'' ?>><?= $escape($skill['name']) ?> · 마력 <?= (int)$skill['manaCost'] ?></button><small><?= $escape($skill['formula']) ?> · <?= $skill['effect']==='heal'?'회복':'피해' ?></small></form><?php endforeach; ?>
-<?php foreach($usableItems as $usable): ?><form method="post"><?php $formFields('item',(string)$usable['id']); ?><button><?= $escape($usable['name']) ?> 사용 · <?= (int)$usable['quantity'] ?>개 보유</button><small>체력 <?= sprintf('%+d',(int)$usable['hp_effect']) ?> · 마력 <?= sprintf('%+d',(int)$usable['mp_effect']) ?></small></form><?php endforeach; ?>
-<p>방어하면 약한 공격과 함께 받는 피해가 줄어듭니다. 회복 스킬도 한 턴을 사용합니다. 도주는 즉시 성공하며 보상이 없습니다.</p>
-<?php else: foreach ($availableMonsters as $id => $monster): ?><article><?php if(!empty($monster['image'])): ?><img class="adventure-monster-image" src="<?= $escape($monster['image']) ?>" alt="<?= $escape($monster['name']) ?>"><?php endif; ?><h3><?= $escape($monster['name']) ?></h3><p>체력 <?= (int) $monster['hp'] ?> · 공격력 <?= (int) $monster['attack'] ?> · 승리 보상 <?= (int) $monster['reward'] ?></p><?php if(!empty($monster['rewardItem'])): ?><p>아이템 보상 <?= $escape($itemNames[$monster['rewardItem']]??'사용 불가') ?> × <?= (int)$monster['rewardQuantity'] ?> · 획득 확률 <?= (int)$monster['dropRate'] ?>%</p><?php endif; ?><form method="post"><?php $formFields('start', $id); ?><button>전투 시작</button></form></article><?php endforeach; endif; ?>
-<?php if (empty($availableMonsters)): ?><p>등록된 몬스터가 없습니다.</p><?php endif; ?></section></div>
+<?php $battle = $state['battle'] ?? []; $battleStatus = $battle['status'] ?? ''; ?>
+<?php if ($battle && in_array($battleStatus, ['active','won','lost','fled'], true)):
+    $myHpMax = max(1, (int)($battle['stats']['hp'] ?? 100));
+    $myHp = max(0, (int) $battle['hp']);
+    $myMpMax = max(0, (int)($battle['stats']['mp'] ?? 0));
+    $myMp = max(0, (int)($battle['mp'] ?? 0));
+    $enemyHpMax = max(1, (int) $battle['monster']['hp']);
+    $enemyHp = max(0, (int) $battle['enemyHp']);
+    $statusLabel = ['active'=>'전투 중','won'=>'승리','lost'=>'패배','fled'=>'도주'][$battleStatus] ?? '';
+?>
+<div class="battle-stage is-<?= $escape($battleStatus) ?>">
+    <div class="battle-topbar">
+        <span class="battle-turn"><?= (int) $battle['turn'] ?>턴</span>
+        <span class="battle-status-badge is-<?= $escape($battleStatus) ?>"><?= $escape($statusLabel) ?></span>
+    </div>
+    <div class="battle-enemy">
+        <div class="battle-portrait">
+            <?php if(!empty($battle['monster']['image'])): ?><img src="<?= $escape($battle['monster']['image']) ?>" alt="<?= $escape($battle['monster']['name']) ?>"><?php else: ?><span class="battle-portrait-fallback">👾</span><?php endif; ?>
+        </div>
+        <div class="battle-hpblock">
+            <div class="battle-hplabel"><b><?= $escape($battle['monster']['name']) ?></b><span><?= $enemyHp ?> / <?= $enemyHpMax ?></span></div>
+            <meter class="battle-hpbar is-enemy" min="0" max="<?= $enemyHpMax ?>" value="<?= $enemyHp ?>" low="<?= (int) round($enemyHpMax * 0.3) ?>"></meter>
+        </div>
+    </div>
+    <div class="battle-player">
+        <div class="battle-hpblock">
+            <div class="battle-hplabel"><b>내 캐릭터</b><span>HP <?= $myHp ?> / <?= $myHpMax ?></span></div>
+            <meter class="battle-hpbar is-hp" min="0" max="<?= $myHpMax ?>" value="<?= $myHp ?>" low="<?= (int) round($myHpMax * 0.3) ?>"></meter>
+            <?php if($myMpMax > 0): ?>
+            <div class="battle-hplabel"><b>MP</b><span><?= $myMp ?> / <?= $myMpMax ?></span></div>
+            <meter class="battle-hpbar is-mp" min="0" max="<?= $myMpMax ?>" value="<?= $myMp ?>"></meter>
+            <?php endif; ?>
+            <p class="battle-mystats">공격 <?= (int)($battle['stats']['attack']??12) ?> · 방어 <?= (int)($battle['stats']['defense']??0) ?></p>
+        </div>
+    </div>
+    <?php if (isset($state['message'])): ?><p class="battle-log" role="status"><?= $escape($state['message']) ?></p><?php endif; ?>
+    <?php if ($battleStatus === 'active'): ?>
+    <div class="battle-commands">
+        <div class="battle-command-row">
+            <?php foreach (['attack'=>['공격','⚔️'],'defend'=>['방어','🛡️'],'flee'=>['도주','🏃']] as $action=>$meta): ?>
+            <form method="post"><?php $formFields($action); ?><button class="battle-cmd is-<?= $escape($action) ?>"><span class="battle-cmd-icon"><?= $meta[1] ?></span><?= $escape($meta[0]) ?></button></form>
+            <?php endforeach; ?>
+        </div>
+        <?php if(!empty($battle['skills'])): ?>
+        <div class="battle-command-group"><h3>스킬</h3><div class="battle-command-row">
+        <?php foreach($battle['skills'] as $skillId=>$skill): ?>
+        <form method="post"><?php $formFields('skill',$skillId); ?><button class="battle-cmd is-skill" <?= ($battle['mp']??0)<$skill['manaCost']?'disabled':'' ?>><span><?= $escape($skill['name']) ?></span><small>마력 <?= (int)$skill['manaCost'] ?> · <?= $skill['effect']==='heal'?'회복':'피해' ?></small></button></form>
+        <?php endforeach; ?>
+        </div></div>
+        <?php endif; ?>
+        <?php if(!empty($usableItems)): ?>
+        <div class="battle-command-group"><h3>아이템</h3><div class="battle-command-row">
+        <?php foreach($usableItems as $usable): ?>
+        <form method="post"><?php $formFields('item',(string)$usable['id']); ?><button class="battle-cmd is-item"><span><?= $escape($usable['name']) ?> ×<?= (int)$usable['quantity'] ?></span><small>체력 <?= sprintf('%+d',(int)$usable['hp_effect']) ?> · 마력 <?= sprintf('%+d',(int)$usable['mp_effect']) ?></small></button></form>
+        <?php endforeach; ?>
+        </div></div>
+        <?php endif; ?>
+        <p class="battle-hint">방어하면 받는 피해가 줄어듭니다. 회복 스킬·아이템도 한 턴을 소모합니다. 도주는 즉시 성공하지만 보상이 없습니다.</p>
+    </div>
+    <?php else: ?>
+    <div class="battle-result-actions"><a href="/adventure<?= $regionId>0?'?region_id='.$regionId:'' ?>" class="battle-cmd is-attack">계속</a></div>
+    <?php endif; ?>
+</div>
+<?php else: foreach ($availableMonsters as $id => $monster): ?><article class="battle-monster-card"><?php if(!empty($monster['image'])): ?><img class="adventure-monster-image" src="<?= $escape($monster['image']) ?>" alt="<?= $escape($monster['name']) ?>"><?php endif; ?><h3><?= $escape($monster['name']) ?></h3><p>체력 <?= (int) $monster['hp'] ?> · 공격력 <?= (int) $monster['attack'] ?> · 승리 보상 <?= (int) $monster['reward'] ?></p><?php if(!empty($monster['rewardItem'])): ?><p>아이템 보상 <?= $escape($itemNames[$monster['rewardItem']]??'사용 불가') ?> × <?= (int)$monster['rewardQuantity'] ?> · 획득 확률 <?= (int)$monster['dropRate'] ?>%</p><?php endif; ?><form method="post"><?php $formFields('start', $id); ?><button class="battle-start-btn">⚔️ 전투 시작</button></form></article><?php endforeach; endif; ?>
+<?php if (empty($availableMonsters) && !in_array($battleStatus, ['active','won','lost','fled'], true)): ?><p>등록된 몬스터가 없습니다.</p><?php endif; ?></section></div>
 <section><h2>최근 조합 결과</h2><?php foreach($craftHistory->fetchAll() as $entry): $details=json_decode($entry['details_json'],true)?:[]; ?><p><?= $escape($entry['created_at']) ?> · <?= $escape($entry['name']??'삭제된 캐릭터') ?> · <?= $escape($details['name']??'조합') ?> · <?= !empty($details['success'])?'성공':'실패' ?> · 재료 소모 <?= (int)($details['consumed']??0) ?>개</p><?php endforeach; ?></section>
 </main><script src="/assets/js/admin/adventure-editor.js?v=20261015-4" defer></script></body></html>

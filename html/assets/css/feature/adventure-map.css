@@ -8,3 +8,6 @@
 .adventure-region-icon{display:block;object-fit:contain;max-width:100%;pointer-events:none}
 .explore-result{margin:20px 0;padding:24px;border:1px solid #dce5df;border-radius:10px;background:#f5f9f6}
 @media(max-width:600px){.adventure-map{min-height:340px}.adventure-map-point{font-size:11px;max-width:110px;padding:7px}}
+.explore-detail-card{display:grid;gap:12px;justify-items:center;text-align:center;background:#faf9f7;border:1px solid #e6e3df;border-radius:12px;padding:20px;margin:0 0 20px}
+.explore-detail-card img{max-width:100%;max-height:260px;border-radius:10px;object-fit:cover}
+.explore-detail-card .fishing-cast-button{min-width:200px}

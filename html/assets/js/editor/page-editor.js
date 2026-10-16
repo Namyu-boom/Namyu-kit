@@ -606,7 +606,7 @@
             { passive: false },
         );
         document.addEventListener('keydown', (event) => {
-            if (event.code === 'Space' && !event.target.closest('input,textarea,select,[contenteditable]')) {
+            if (event.code === 'Space' && !event.target.closest('input,textarea,select,button,a,[contenteditable]')) {
                 spacePressed = true;
                 event.preventDefault();
             }
@@ -663,14 +663,24 @@
         root.querySelector('[data-action="delete"]').onclick = deleteSelected;
         root.querySelector('[data-action="undo"]').onclick = undo;
         root.querySelector('[data-action="redo"]').onclick = redo;
+        root.querySelector('[data-action="save"]').onclick = async () => {
+            if (saveInFlight && !(await savePromise)) return;
+            await save(false, false);
+        };
         root.querySelector('[data-action="publish"]').onclick = async () => {
             if (saveInFlight && !(await savePromise)) return;
             await save(false, true);
         };
+        window.addEventListener('beforeunload', (event) => {
+            if (lastSavedDocument !== JSON.stringify(doc)) {
+                event.preventDefault();
+                event.returnValue = '';
+            }
+        });
         Object.entries(fields).forEach(([key, input]) => {
             if (!input || key === 'backgroundEnabled') return;
             input.addEventListener(key === 'content' ? 'input' : 'change', () =>
-                applyField(key, input.value),
+                applyField(key, input.value, key === 'content'),
             );
             if (
                 [
@@ -728,6 +738,7 @@
             const file = uploadInput.files?.[0],
                 target = uploadTarget || getBlock();
             uploadInput.value = '';
+            uploadTarget = null;
             if (file && target?.type === 'image') uploadImage(target, file);
         };
         canvas.onclick = (e) => {
@@ -748,8 +759,10 @@
             canvas.classList.remove('is-drop-target');
             const file = [...(e.dataTransfer?.files || [])].find((item) => item.type.startsWith('image/'));
             if (!file) return;
-            let b = getBlock();
-            if (!b || b.type !== 'image') {
+            const dropEl = e.target.closest?.('[data-id]');
+            const dropped = dropEl ? doc.blocks.find((x) => x.id === dropEl.dataset.id) : null;
+            let b = dropped && dropped.type === 'image' && !dropped.locked ? dropped : null;
+            if (!b) {
                 b = addBlock('image', '');
                 const rect = canvas.getBoundingClientRect(),
                     layout = getLayout(b);
@@ -1257,6 +1270,10 @@
             if (block.type === 'image' && !block.locked) {
                 uploadTarget = block;
                 uploadInput.click();
+            } else if (!block.locked && ['text', 'button', 'card', 'shape'].includes(block.type)) {
+                render();
+                beginInlineEdit(block);
+                return;
             }
             render();
         };
@@ -1268,7 +1285,6 @@
                 suppressClick = false;
                 return;
             }
-            const was = selected === block.id;
             if (e.shiftKey || e.ctrlKey || e.metaKey) {
                 selectBlock(block, true);
                 render();
@@ -1276,13 +1292,7 @@
             }
             if (!selection.has(block.id)) selectBlock(block);
             else selected = block.id;
-            if (was && block.type === 'image' && !block.locked) {
-                uploadTarget = block;
-                uploadInput.click();
-                return;
-            }
             render();
-            if (!block.locked && ['text', 'button', 'card', 'shape'].includes(block.type)) beginInlineEdit(block);
         };
         canvas.append(el);
     }
@@ -1466,7 +1476,7 @@
         }
         tokenPicker.value = b.token || '';
         const l = getLayout(b);
-        fields.content.value = b.content;
+        if (document.activeElement !== fields.content) fields.content.value = b.content;
         fields.x.value = l.x;
         fields.y.value = l.y;
         fields.width.value = l.width;
@@ -1906,7 +1916,7 @@
             dy = (e.clientY - resizeState.startY) / zoom;
         resizeState.layout.width = Math.max(20, Math.round((resizeState.width + dx) / 5) * 5);
         resizeState.layout.height = Math.max(20, Math.round((resizeState.height + dy) / 5) * 5);
-        if (resizeState.ratio) {
+        if (e.shiftKey && resizeState.ratio) {
             const width =
                 Math.abs(dx) >= Math.abs(dy * resizeState.ratio)
                     ? resizeState.width + dx
@@ -1925,7 +1935,10 @@
     function endResize(e) {
         e.stopPropagation();
         e.currentTarget.removeEventListener('pointermove', moveResize);
-        if (resizeState?.moved) snapshot();
+        if (resizeState?.moved) {
+            suppressClick = { id: selected, until: Date.now() + 300 };
+            snapshot();
+        }
         resizeState = null;
         render();
     }
@@ -2040,14 +2053,9 @@
         render();
     }
     function scheduleAutoSave() {
+        // 자동 저장 비활성화: 삭제·수정은 명시적 '저장' 또는 '공개하기' 전까지 서버에 반영되지 않습니다.
+        // (페이지 전환 시에는 switchPage에서 작업 손실을 막기 위해 저장합니다.)
         clearTimeout(autoSaveTimer);
-        autoSaveTimer = setTimeout(() => {
-            if (saveInFlight) {
-                autoSavePending = true;
-                return;
-            }
-            save(true);
-        }, 1200);
     }
     async function save(automatic = false, publish = false) {
         if (saveInFlight) {
