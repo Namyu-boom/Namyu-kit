@@ -26,43 +26,35 @@ function namyu_migrate_extensions(): void
         '2026-10-15-extensions',
     ]);
 }
+// 초안(임시저장) 제거: 편집기는 항상 공개된 라이브 문서를 불러오고, 저장은 즉시 라이브에 반영됩니다.
 function namyu_page_draft(string $key): array
 {
-    $stmt = namyu_db()->prepare('SELECT document_json FROM page_drafts WHERE page_key=?');
-    $stmt->execute([$key]);
-    $value = $stmt->fetchColumn();
-    return is_string($value)
-        ? (json_decode($value, true) ?:
-            namyu_page_document($key))
-        : namyu_page_document($key);
+    return namyu_page_document($key);
 }
 function namyu_draft_revision(string $key): string
 {
-    $stmt = namyu_db()->prepare('SELECT document_json FROM page_drafts WHERE page_key=?');
+    $key = namyu_page_key($key);
+    $stmt = namyu_db()->prepare('SELECT document_json FROM pages WHERE page_key=?');
     $stmt->execute([$key]);
     return hash('sha256', (string) ($stmt->fetchColumn() ?: ''));
 }
 function namyu_save_draft(string $key, array $document, string $expected, bool $publish = false): ?string
 {
+    $key = namyu_page_key($key);
     $db = namyu_db();
     $db->beginTransaction();
     try {
-        $db->prepare('INSERT IGNORE INTO page_drafts(page_key,document_json) VALUES (?,?)')->execute([
-            $key,
-            '',
-        ]);
-        $stmt = $db->prepare('SELECT document_json FROM page_drafts WHERE page_key=? FOR UPDATE');
+        $stmt = $db->prepare('SELECT document_json FROM pages WHERE page_key=? FOR UPDATE');
         $stmt->execute([$key]);
-        if (!hash_equals(hash('sha256', (string) $stmt->fetchColumn()), $expected)) {
+        if (!hash_equals(hash('sha256', (string) ($stmt->fetchColumn() ?: '')), $expected)) {
             $db->rollBack();
             return null;
         }
-        $json = json_encode($document, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-        $db->prepare('UPDATE page_drafts SET document_json=? WHERE page_key=?')->execute([$json, $key]);
-        if ($publish && !namyu_save_page_document($key, $document)) {
+        if (!namyu_save_page_document($key, $document)) {
             throw new RuntimeException('Publishing failed');
         }
         $db->commit();
+        $json = json_encode($document, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         return hash('sha256', $json);
     } catch (Throwable) {
         if ($db->inTransaction()) {

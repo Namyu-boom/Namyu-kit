@@ -2064,7 +2064,7 @@
         }
         clearTimeout(autoSaveTimer);
         saveInFlight = true;
-        saveState.textContent = automatic ? '자동 저장 중…' : '저장 중…';
+        saveState.textContent = '저장 중…';
         const documentJson = JSON.stringify(doc);
         const body = new URLSearchParams({
             csrf_token: root.dataset.csrf,
@@ -2087,7 +2087,7 @@
                 }
                 lastSavedDocument = documentJson;
                 if (result.revision) root.dataset.revision = result.revision;
-                saveState.textContent = publish ? '공개됨' : automatic ? '초안 자동 저장됨' : '초안 저장됨';
+                saveState.textContent = '저장되어 공개되었습니다';
                 return true;
             } catch {
                 saveState.textContent = '저장하지 못했습니다. 연결 상태를 확인해 주세요.';
@@ -2108,24 +2108,13 @@
             nextPage = picker.value;
         if (!nextPage || nextPage === pageKey || !Object.prototype.hasOwnProperty.call(sitePages, nextPage))
             return;
-        picker.disabled = true;
-        clearTimeout(autoSaveTimer);
-        try {
-            if (saveInFlight && !(await savePromise)) {
-                picker.value = pageKey;
-                return;
-            }
-            while (lastSavedDocument !== JSON.stringify(doc)) {
-                if (!(await save())) {
-                    picker.value = pageKey;
-                    return;
-                }
-            }
-            clearTimeout(autoSaveTimer);
-            window.location.assign(`/admin/pages/?page=${encodeURIComponent(nextPage)}`);
-        } finally {
-            picker.disabled = false;
+        // 자동 저장 없음: 저장하지 않은 편집 내역은 화면을 벗어나면 사라집니다.
+        if (lastSavedDocument !== JSON.stringify(doc) && !confirm('저장하지 않은 편집 내역이 사라집니다. 다른 화면으로 이동할까요?')) {
+            picker.value = pageKey;
+            return;
         }
+        picker.disabled = true;
+        window.location.assign(`/admin/pages/?page=${encodeURIComponent(nextPage)}`);
     }
     function handleKeys(e) {
         if (e.defaultPrevented) return;
