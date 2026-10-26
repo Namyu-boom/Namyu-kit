@@ -114,6 +114,64 @@ function namyu_select_explore_result(array $outcomes, ?int $roll = null): array
     throw new RuntimeException("탐색 결과 설정을 확인해 주세요.");
 }
 
+// 지역 규칙: 챕터 이름, 전투 확률(%). 전투 확률이 null이면 탐색 결과의 몬스터 연결을 그대로 따른다.
+function namyu_region_rules(array $config, int $region): array
+{
+    $rules = $config["regionRules"][$region] ?? [];
+    return [
+        "chapter" => (string) ($rules["chapter"] ?? ""),
+        "battleRate" => isset($rules["battleRate"]) && $rules["battleRate"] !== null ? max(0, min(100, (int) $rules["battleRate"])) : null,
+    ];
+}
+
+// 탐색 1회 결과를 뽑는다. $checkOnly면 뽑을 수 있는지만 확인한다.
+function namyu_explore_pick(array $config, int $region, bool $checkOnly = false, bool $allowGroups = false): array
+{
+    $outcomes = array_filter(
+        $config["outcomes"] ?? [],
+        static fn(array $entry): bool => (int) $entry["region"] === $region,
+    );
+    $battleRate = namyu_region_rules($config, $region)["battleRate"];
+    if ($battleRate === null) {
+        if (!$outcomes) {
+            throw new RuntimeException("이 지역에는 등록된 탐색 결과가 없습니다.");
+        }
+        return $checkOnly ? [] : namyu_select_explore_result($outcomes);
+    }
+    $monsters = array_keys(array_filter(
+        $config["monsters"] ?? [],
+        static fn(array $monster): bool => in_array($region, $monster["regions"] ?? [], true),
+    ));
+    if ($allowGroups) {
+        foreach ($config["groups"] ?? [] as $id => $group) {
+            if (in_array($region, $group["regions"] ?? [], true)) {
+                $monsters[] = "group:" . $id;
+            }
+        }
+    }
+    if ($checkOnly) {
+        return [];
+    }
+    if ($monsters !== [] && random_int(1, 100) <= $battleRate) {
+        $monster = $monsters[array_rand($monsters)];
+        return [
+            "region" => $region,
+            "name" => "몬스터 조우",
+            "text" => (namyu_encounter($config, (string) $monster)["name"] ?? "몬스터") . "이(가) 나타났다!",
+            "weight" => 1,
+            "monster" => $monster,
+            "reward" => 0,
+            "rewardItem" => 0,
+            "rewardQuantity" => 0,
+        ];
+    }
+    $peaceful = array_filter($outcomes, static fn(array $entry): bool => ($entry["monster"] ?? "") === "");
+    if (!$peaceful) {
+        return ["region" => $region, "name" => "조용한 탐색", "text" => "별다른 것을 찾지 못했습니다.", "weight" => 1, "monster" => "", "reward" => 0, "rewardItem" => 0, "rewardQuantity" => 0];
+    }
+    return namyu_select_explore_result($peaceful);
+}
+
 function namyu_explore_random_result(int $user, array $region): ?array
 {
     $config = namyu_adventure_config();
@@ -121,15 +179,11 @@ function namyu_explore_random_result(int $user, array $region): ?array
     if (($state["battle"]["status"] ?? "") === "active") {
         throw new RuntimeException("진행 중인 전투를 먼저 마쳐 주세요.");
     }
-    $outcomes = array_filter(
-        $config["outcomes"] ?? [],
-        static fn(array $entry): bool => (int) $entry["region"] ===
-            (int) $region["id"],
-    );
-    if (!$outcomes) {
+    try {
+        $selected = namyu_explore_pick($config, (int) $region["id"], false, true);
+    } catch (RuntimeException) {
         return null;
     }
-    $selected = namyu_select_explore_result($outcomes);
     $character = namyu_inventory_character($user);
     if (!$character) {
         throw new RuntimeException("탐색할 캐릭터를 선택해 주세요.");

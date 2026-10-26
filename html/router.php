@@ -7,5 +7,9 @@ if (str_contains($requestPath, "\0") || strtolower(basename($requestPath)) === '
     http_response_code(404);
     exit();
 }
+if (preg_match('/\.(?:ini|env|log|sql|bak|old|orig|swp)$|~$/i', $requestPath)) {
+    http_response_code(404);
+    exit();
+}
 if ($requestPath !== '/' && is_file(__DIR__ . $requestPath)) return false;
 require __DIR__ . '/index.php';

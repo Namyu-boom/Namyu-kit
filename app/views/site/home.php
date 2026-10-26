@@ -40,34 +40,28 @@ $color = static fn(mixed $value, string $fallback): string => namyu_color($value
                 </div>
                 <div class="home-orbit" aria-hidden="true">
                     <i>N</i>
-                    <b>✦</b>
-                    <b>♧</b>
                 </div>
             </section>
             <section class="home-shortcuts">
                 <a href="/board/notice">
-                    <b>📢</b>
                     <span>
                         공지사항
                         <small>중요한 소식을 확인해요</small>
                     </span>
                 </a>
                 <a href="/explore">
-                    <b>🗺️</b>
                     <span>
                         탐색
                         <small>새로운 지역을 조사해요</small>
                     </span>
                 </a>
                 <a href="/fishing">
-                    <b>🎣</b>
                     <span>
                         낚시터
                         <small>오늘의 물고기를 만나봐요</small>
                     </span>
                 </a>
                 <a href="/chat">
-                    <b>💬</b>
                     <span>
                         채팅
                         <small>함께 이야기를 나눠요</small>

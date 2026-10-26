@@ -102,7 +102,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>스탯 관리</title>
         <link rel="stylesheet" href="/assets/css/core/base.css?v=20261015-3" />
-        <link rel="stylesheet" href="/assets/css/admin/admin.css?v=20261014-21" />
+        <link rel="stylesheet" href="/assets/css/admin/admin.css?v=20261026-1" />
     </head>
     <body class="admin-page">
         <div class="admin-layout">

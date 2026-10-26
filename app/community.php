@@ -272,10 +272,13 @@ function namyu_save_item_record(array $input, ?int $id = null): ?int
     $canUse = (int)(($input['can_use']??$existing['can_use']??0)==1);
     $hpEffect=max(-10000,min(10000,(int)($input['hp_effect']??$existing['hp_effect']??0)));
     $mpEffect=max(-10000,min(10000,(int)($input['mp_effect']??$existing['mp_effect']??0)));
+    $statKey = (string) ($input['stat_key'] ?? $existing['stat_key'] ?? '');
+    $statEffect = max(0, min(10000, (int) ($input['stat_effect'] ?? $existing['stat_effect'] ?? 0)));
+    if ($statKey !== '' && !in_array($statKey, array_column(namyu_character_stats(), 'key'), true)) return null;
     try {
         if ($id) {
             $stmt = namyu_db()->prepare(
-                "UPDATE economy_items SET name=?,type=?,description=?,price=?,image_path=?,status=?,category_id=?,sell_price=?,shop_enabled=?,can_sell=?,can_gift=?,can_use=?,hp_effect=?,mp_effect=? WHERE id=?",
+                "UPDATE economy_items SET name=?,type=?,description=?,price=?,image_path=?,status=?,category_id=?,sell_price=?,shop_enabled=?,can_sell=?,can_gift=?,can_use=?,hp_effect=?,mp_effect=?,stat_key=?,stat_effect=? WHERE id=?",
             );
             return $stmt->execute([
                 $name,
@@ -286,16 +289,16 @@ function namyu_save_item_record(array $input, ?int $id = null): ?int
                 $status,
                 $categoryId,
                 $sellPrice, $shopEnabled, $canSell, $canGift,
-                $canUse, $hpEffect, $mpEffect,
+                $canUse, $hpEffect, $mpEffect, $statKey, $statEffect,
                 $id,
             ])
                 ? $id
                 : null;
         }
         $stmt = namyu_db()->prepare(
-            "INSERT INTO economy_items (slug,name,type,description,price,image_path,status,category_id,sell_price,shop_enabled,can_sell,can_gift,can_use,hp_effect,mp_effect) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO economy_items (slug,name,type,description,price,image_path,status,category_id,sell_price,shop_enabled,can_sell,can_gift,can_use,hp_effect,mp_effect,stat_key,stat_effect) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         );
-        $stmt->execute([$slug, $name, $type, $description, $price, $image ?: null, $status, $categoryId, $sellPrice, $shopEnabled, $canSell, $canGift, $canUse, $hpEffect, $mpEffect]);
+        $stmt->execute([$slug, $name, $type, $description, $price, $image ?: null, $status, $categoryId, $sellPrice, $shopEnabled, $canSell, $canGift, $canUse, $hpEffect, $mpEffect, $statKey, $statEffect]);
         return (int) namyu_db()->lastInsertId();
     } catch (PDOException) {
         return null;
@@ -555,7 +558,7 @@ function namyu_validate_character_fields(array $input, ?int $id): ?array
         $statSum += $value;
     }
     $statTotal = namyu_character_stat_total();
-    if ($statTotal > 0 && $statSum > $statTotal) {
+    if ($statTotal > 0 && $statSum > $statTotal + (float) ($id ? (namyu_character_field_values($id)['_item_stat_total'] ?? 0) : 0)) {
         return null;
     }
     return $values;

@@ -4,9 +4,7 @@ $escape = static fn(mixed $value): string => namyu_escape($value);
 $error = '';
 $user = namyu_current_user();
 $next = (string) ($_GET['next'] ?? ($_POST['next'] ?? '/home'));
-if (!str_starts_with($next, '/') || str_starts_with($next, '//')) {
-    $next = '/home';
-}
+$next = namyu_local_path($next);
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!namyu_verify_csrf()) {
         $error = '요청이 만료되었습니다. 다시 시도해 주세요.';
@@ -34,7 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>로그인 · <?= $escape($site['name'] ?? 'NAMYU') ?></title>
         <link rel="stylesheet" href="/assets/css/core/base.css?v=20261015-3" />
-        <link rel="stylesheet" href="/assets/css/admin/admin.css?v=20261014-21" />
+        <link rel="stylesheet" href="/assets/css/admin/admin.css?v=20261026-1" />
     </head>
     <body class="admin-page">
         <main class="admin-login">

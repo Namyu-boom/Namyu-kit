@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 return [
     'name' => 'NAMYU',
+    'bgmUrl' => '',
     'eyebrow' => 'ORIGINAL CHARACTER COMMUNITY',
     'description' => '이야기와 캐릭터가 머무는 작은 세계',
     'status' => [

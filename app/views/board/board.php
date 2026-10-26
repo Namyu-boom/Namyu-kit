@@ -317,7 +317,7 @@ $categories = $canRead ? namyu_board_categories((int) $board["id"]) : [];
                 <?php endif; ?>
                 <?php if ($postLocked): ?>
                 <div class="board-locked">
-                    <p>🔒 비밀번호로 보호된 글입니다.</p>
+                    <p>비밀번호로 보호된 글입니다.</p>
                     <?php if ($error !== ""): ?><p class="board-form-error"><?= $escape(
     $error,
 ) ?></p><?php endif; ?>
@@ -504,7 +504,7 @@ $categories = $canRead ? namyu_board_categories((int) $board["id"]) : [];
                     <b>공지</b>
                     <?php endif; ?>
                     <strong><?=
-                    (!empty($item["locked"]) ? "🔒 " : "") .
+                    (!empty($item["locked"]) ? "[비밀] " : "") .
                     $escape(($item["category"] !== "" ? "[" . $item["category"] . "] " : "") . $item["title"])
                     ?></strong>
                     <time><?= $escape(substr((string) $item["createdAt"], 0, 10)) ?></time>

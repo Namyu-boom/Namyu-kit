@@ -46,7 +46,7 @@ $items = namyu_items(true);
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>아이템·상점 · NAMYU KIT</title>
         <link rel="stylesheet" href="/assets/css/core/base.css?v=20261015-3" />
-        <link rel="stylesheet" href="/assets/css/admin/admin.css?v=20261014-21" />
+        <link rel="stylesheet" href="/assets/css/admin/admin.css?v=20261026-1" />
         <link rel="stylesheet" href="/assets/css/admin/admin-boards.css" />
         <link rel="stylesheet" href="/assets/css/admin/admin-board-pages.css" />
     </head>

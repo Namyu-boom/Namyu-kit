@@ -54,23 +54,53 @@ function namyu_owned_characters(int $user): array
     return $stmt->fetchAll();
 }
 
+function namyu_migrate_primary_character(): void
+{
+    $db = namyu_db();
+    if ($db->query("SELECT 1 FROM schema_migrations WHERE version='2026-10-26-primary-character'")->fetchColumn()) {
+        return;
+    }
+    $columns = $db->query("SHOW COLUMNS FROM users")->fetchAll(PDO::FETCH_COLUMN);
+    if (!in_array("primary_character_id", $columns, true)) {
+        $db->exec("ALTER TABLE users ADD COLUMN primary_character_id BIGINT UNSIGNED NULL");
+    }
+    $db->exec("INSERT IGNORE INTO schema_migrations(version) VALUES ('2026-10-26-primary-character')");
+}
+
+// 대표 캐릭터. 지정하지 않았거나 지정한 캐릭터가 승인 상태가 아니면 가장 먼저 만든 승인 캐릭터.
+function namyu_primary_character(int $user): ?int
+{
+    $stmt = namyu_db()->prepare(
+        'SELECT c.id FROM characters c JOIN users u ON u.id=c.owner_id WHERE c.owner_id=? AND c.status="approved" ORDER BY c.id<=>u.primary_character_id DESC,c.id LIMIT 1',
+    );
+    $stmt->execute([$user]);
+    $character = (int) $stmt->fetchColumn();
+    return $character > 0 ? $character : null;
+}
+
+function namyu_set_primary_character(int $user, int $character): void
+{
+    $stmt = namyu_db()->prepare('SELECT 1 FROM characters WHERE id=? AND owner_id=? AND status="approved"');
+    $stmt->execute([$character, $user]);
+    if (!$stmt->fetchColumn()) {
+        throw new RuntimeException("소유한 승인 캐릭터만 대표로 지정할 수 있습니다.");
+    }
+    namyu_db()->prepare("UPDATE users SET primary_character_id=? WHERE id=?")->execute([$character, $user]);
+}
+
+// 행동하는 캐릭터는 항상 대표 캐릭터. 폼이 character_id를 보내면 소유 여부만 확인한다.
 function namyu_inventory_character(int $user): ?int
 {
-    $characters = namyu_owned_characters($user);
-    $selected =
-        (int) ($_POST["character_id"] ??
-            ($_GET["character_id"] ??
-                ($_SESSION["inventory_character"][$user] ?? 0)));
-    foreach ($characters as $character) {
-        if ((int) $character["id"] === $selected) {
-            $_SESSION["inventory_character"][$user] = $selected;
-            return $selected;
+    if (isset($_POST["character_id"]) && (int) $_POST["character_id"] > 0) {
+        $selected = (int) $_POST["character_id"];
+        foreach (namyu_owned_characters($user) as $character) {
+            if ((int) $character["id"] === $selected) {
+                return $selected;
+            }
         }
-    }
-    if (isset($_POST["character_id"]) && $selected > 0) {
         throw new RuntimeException("소유한 승인 캐릭터를 선택해 주세요.");
     }
-    return $characters === [] ? null : (int) $characters[0]["id"];
+    return namyu_primary_character($user);
 }
 
 function namyu_character_add_inventory(
@@ -87,9 +117,21 @@ function namyu_character_add_inventory(
 
 function namyu_render_inventory_selector(int $user): void
 {
-    $selected = namyu_inventory_character($user);
-    echo '<form method="get" class="inventory-selector board-search-form"><label>사용할 캐릭터 <select name="character_id">';
-    foreach (namyu_owned_characters($user) as $character) {
+    $selected = namyu_primary_character($user);
+    if ($selected === null) {
+        echo "<p>승인된 캐릭터가 필요합니다. 기존 보유품은 캐릭터를 만든 후 이전할 수 있습니다.</p>";
+        return;
+    }
+    $characters = namyu_owned_characters($user);
+    if (count($characters) === 1) {
+        echo '<p class="inventory-selector">대표 캐릭터 <strong>' . namyu_escape($characters[0]["name"]) . "</strong></p>";
+        return;
+    }
+    echo '<form method="post" action="/characters/primary" class="inventory-selector board-search-form">';
+    echo '<input type="hidden" name="csrf_token" value="' . namyu_escape(namyu_csrf_token()) . '">';
+    echo '<input type="hidden" name="return" value="' . namyu_escape((string) ($_SERVER["REQUEST_URI"] ?? "/home")) . '">';
+    echo '<label>대표 캐릭터 <select name="character_id">';
+    foreach ($characters as $character) {
         echo '<option value="' .
             (int) $character["id"] .
             '"' .
@@ -99,11 +141,7 @@ function namyu_render_inventory_selector(int $user): void
             "</option>";
     }
     echo "</select></label>";
-    if(isset($_GET['region_id']))echo '<input type="hidden" name="region_id" value="'.max(0,(int)$_GET['region_id']).'">';
-    echo "<button>캐릭터 선택</button></form>";
-    if ($selected === null) {
-        echo "<p>승인된 캐릭터가 필요합니다. 기존 보유품은 캐릭터를 만든 후 이전할 수 있습니다.</p>";
-    }
+    echo "<button>대표 캐릭터 변경</button></form>";
 }
 
 function namyu_economy_log(

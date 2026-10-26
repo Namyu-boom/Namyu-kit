@@ -96,7 +96,6 @@ if (is_array($result)) {
                     <?php if(($result['imagePath']??'')!==''): ?>
                     <img src="<?= $escape($result['imagePath']) ?>" alt="<?= $escape($result['name'] ?? '') ?>" />
                     <?php else: ?>
-                    <div class="fishing-result-icon">🐟</div>
                     <?php endif; ?>
                     <strong><?= $escape($result['name'] ?? '') ?>을(를) 낚았어요!</strong>
                     <?php if((int)($result['rewardCurrency']??0)>0): ?>
@@ -105,25 +104,21 @@ if (is_array($result)) {
                 </div>
                 <?php elseif($resultStatus==='miss'): ?>
                 <div class="fishing-result is-miss" role="status">
-                    <div class="fishing-result-icon">💧</div>
                     <strong>물고기를 놓쳤습니다!</strong>
                     <small>다시 던져 보세요.</small>
                 </div>
                 <?php elseif($resultStatus==='cooldown'): ?>
                 <div class="fishing-result is-miss" role="status">
-                    <div class="fishing-result-icon">⏳</div>
                     <strong>조금만 기다려 주세요</strong>
                     <small>너무 빨리 던졌어요. 잠시 후 다시 시도하세요.</small>
                 </div>
                 <?php elseif($resultStatus==='empty'): ?>
                 <div class="fishing-result is-miss" role="status">
-                    <div class="fishing-result-icon">🪣</div>
                     <strong>이 낚시터엔 물고기가 없어요</strong>
                     <small>관리자가 물고기를 등록하면 낚을 수 있어요.</small>
                 </div>
                 <?php else: ?>
                 <div class="fishing-result is-idle">
-                    <div class="fishing-result-icon">🎣</div>
                     <small>찌를 던져 입질을 기다려 보세요.</small>
                 </div>
                 <?php endif; ?>
@@ -135,7 +130,7 @@ if (is_array($result)) {
                     <button type="submit" class="fishing-cast-button">낚시하기</button>
                     <div class="fishing-progress" hidden aria-live="polite">
                         <div class="fishing-progress-track"><span class="fishing-progress-fill"></span></div>
-                        <span class="fishing-progress-label">🎣 입질을 기다리는 중…</span>
+                        <span class="fishing-progress-label">입질을 기다리는 중…</span>
                     </div>
                 </form>
                 <?php else: ?>
@@ -203,7 +198,7 @@ if (is_array($result)) {
                         <?php if(($fish['imagePath']??'')!==''): ?>
                         <img src="<?= $escape($fish['imagePath']) ?>" alt="" />
                         <?php else: ?>
-                        <span class="gallery-placeholder">🐟</span>
+                        <span class="gallery-placeholder">이미지 없음</span>
                         <?php endif; ?>
                         <strong><?= $escape($fish['name']) ?></strong>
                         <small><?= $escape($fish['spotName']) ?></small>

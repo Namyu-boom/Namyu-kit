@@ -1,0 +1,8 @@
+.bgm-launch{position:fixed;right:16px;bottom:16px;z-index:2147483000;padding:10px 16px;border:1px solid #c7bccd;border-radius:12px;background:#fff;color:#403747;cursor:pointer}
+.bgm-shell{margin:0;overflow:hidden;background:#fff;font:14px system-ui,sans-serif}
+#bgm-content{display:block;width:100%;height:100dvh;border:0}
+.bgm-panel{position:fixed;right:12px;bottom:12px;z-index:2147483000;width:320px;max-width:calc(100vw - 24px);background:#fff;color:#403747;border:1px solid #c7bccd;border-radius:10px;box-shadow:0 2px 16px #0002;overflow:hidden}
+.bgm-panel p{margin:8px 12px}
+#bgm-video{display:block;width:100%;min-width:200px;height:200px;border:0}
+.bgm-panel button{margin:8px;padding:6px 12px;cursor:pointer}
+#bgm-status{display:block;margin:0 8px 8px;font-size:12px}

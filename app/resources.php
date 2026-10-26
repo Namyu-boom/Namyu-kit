@@ -4,6 +4,13 @@ declare(strict_types=1);
 function namyu_migrate_resources(): void
 {
     $db = namyu_db();
+    if (!$db->query("SELECT 1 FROM schema_migrations WHERE version='2026-10-26-item-stats'")->fetchColumn()) {
+        $columns = $db->query("SHOW COLUMNS FROM economy_items")->fetchAll(PDO::FETCH_COLUMN);
+        foreach (["stat_key" => "VARCHAR(100) NOT NULL DEFAULT ''", "stat_effect" => "INT NOT NULL DEFAULT 0"] as $column => $definition) {
+            if (!in_array($column, $columns, true)) $db->exec("ALTER TABLE economy_items ADD COLUMN " . $column . " " . $definition);
+        }
+        $db->exec("INSERT IGNORE INTO schema_migrations(version) VALUES ('2026-10-26-item-stats')");
+    }
     if (
         $db
             ->query(
@@ -47,14 +54,14 @@ function namyu_resource_stats(int $character, ?array $config = null): array
     $values = namyu_battle_stat_values($character);
     $stats = [];
     foreach (
-        ["hp" => 100, "mp" => 30, "attack" => 12, "defense" => 0]
+        ["hp" => 100, "mp" => 30, "attack" => 12, "defense" => 0, "agility" => 0]
         as $field => $default
     ) {
         $key =
             $config["stats"][$field] ??
             (in_array($field, ["hp", "mp"], true) ? $field : "");
         $stats[$field] = max(
-            in_array($field, ["mp", "defense"], true) ? 0 : 1,
+            in_array($field, ["mp", "defense", "agility"], true) ? 0 : 1,
             min(
                 10000,
                 (int) ($key !== "" ? $values[$key] ?? $default : $default),
@@ -64,14 +71,56 @@ function namyu_resource_stats(int $character, ?array $config = null): array
     return $stats;
 }
 
+// 하루 기준은 한국 시간 0시. 캐릭터 자원을 읽을 때마다 지난 날짜만큼 회복한다.
+function namyu_game_today(): string
+{
+    return (new DateTimeImmutable("now", new DateTimeZone("Asia/Seoul")))->format("Y-m-d");
+}
+
+function namyu_daily_rules(?array $config = null): array
+{
+    $daily = ($config ?? namyu_adventure_config())["daily"] ?? [];
+    return [
+        "staminaMax" => max(1, min(100, (int) ($daily["staminaMax"] ?? 5))),
+        "stamina" => max(0, min(100, (int) ($daily["stamina"] ?? 5))),
+        "hp" => max(0, min(10000, (int) ($daily["hp"] ?? 50))),
+        "mp" => max(0, min(10000, (int) ($daily["mp"] ?? 15))),
+    ];
+}
+
+// 같은 날 여러 번 호출돼도 한 번만 회복되도록 recovered_on 조건으로 갱신한다.
+function namyu_apply_daily_recovery(int $character, array $stats, ?array $config = null): void
+{
+    $rules = namyu_daily_rules($config);
+    $today = namyu_game_today();
+    $db = namyu_db();
+    $db->prepare(
+        "INSERT IGNORE INTO character_resources(character_id,hp,mp,stamina,recovered_on) VALUES (?,?,?,?,?)",
+    )->execute([$character, $stats["hp"], $stats["mp"], $rules["staminaMax"], $today]);
+    $db->prepare(
+        "UPDATE character_resources SET " .
+            "hp=LEAST(?,hp+COALESCE(DATEDIFF(?,recovered_on),0)*?)," .
+            "mp=LEAST(?,mp+COALESCE(DATEDIFF(?,recovered_on),0)*?)," .
+            "stamina=LEAST(?,COALESCE(stamina,?)+COALESCE(DATEDIFF(?,recovered_on),0)*?)," .
+            "recovered_on=? WHERE character_id=? AND (recovered_on IS NULL OR recovered_on<?)",
+    )->execute([
+        $stats["hp"], $today, $rules["hp"],
+        $stats["mp"], $today, $rules["mp"],
+        $rules["staminaMax"], $rules["staminaMax"], $today, $rules["stamina"],
+        $today, $character, $today,
+    ]);
+}
+
 function namyu_character_resources(int $character, ?array $stats = null): array
 {
     $stats ??= namyu_resource_stats($character);
+    namyu_apply_daily_recovery($character, $stats);
     $stmt = namyu_db()->prepare(
-        "SELECT hp,mp FROM character_resources WHERE character_id=?",
+        "SELECT hp,mp,stamina FROM character_resources WHERE character_id=?",
     );
     $stmt->execute([$character]);
     $stored = $stmt->fetch();
+    $rules = namyu_daily_rules();
     return [
         "hp" => max(
             0,
@@ -83,7 +132,32 @@ function namyu_character_resources(int $character, ?array $stats = null): array
         ),
         "maxHp" => $stats["hp"],
         "maxMp" => $stats["mp"],
+        "stamina" => min($rules["staminaMax"], (int) ($stored["stamina"] ?? $rules["staminaMax"])),
+        "maxStamina" => $rules["staminaMax"],
     ];
+}
+
+// 출정 입장 가능 여부. 가능하면 null, 아니면 이유.
+function namyu_entry_blocker(int $character): ?string
+{
+    $resources = namyu_character_resources($character);
+    if ($resources["stamina"] < 1) {
+        return "기력이 없습니다. 내일 다시 회복됩니다.";
+    }
+    return null;
+}
+
+// 탐색·출정 입장 1회마다 기력 1. 남은 기력을 SQL에서 다시 확인한다.
+function namyu_consume_entry(int $character): bool
+{
+    if (namyu_entry_blocker($character) !== null) {
+        return false;
+    }
+    $stmt = namyu_db()->prepare(
+        "UPDATE character_resources SET stamina=stamina-1 WHERE character_id=? AND stamina>=1",
+    );
+    $stmt->execute([$character]);
+    return $stmt->rowCount() === 1;
 }
 
 function namyu_store_character_resources(
@@ -145,7 +219,7 @@ function namyu_consume_resource_item(
     }
     $db = namyu_db();
     $stmt = $db->prepare(
-        'SELECT name,hp_effect,mp_effect FROM economy_items WHERE id=? AND status="published" AND can_use=1 FOR UPDATE',
+        'SELECT name,hp_effect,mp_effect,stat_key,stat_effect FROM economy_items WHERE id=? AND status="published" AND can_use=1 FOR UPDATE',
     );
     $stmt->execute([$item]);
     $record = $stmt->fetch();
@@ -156,17 +230,20 @@ function namyu_consume_resource_item(
         "SELECT COUNT(*) FROM room_furniture WHERE character_id=? AND item_id=?",
     );
     $reserved->execute([$character, $item]);
-    $stmt = $db->prepare(
-        "UPDATE character_inventory SET quantity=quantity-? WHERE character_id=? AND item_id=? AND quantity>=?",
-    );
-    $stmt->execute([
-        $quantity,
-        $character,
-        $item,
-        $quantity + (int) $reserved->fetchColumn(),
-    ]);
-    if ($stmt->rowCount() !== 1) {
-        throw new RuntimeException("사용 가능한 아이템 수량이 부족합니다.");
+    $statGain = 0;
+    $statUpdates = [];
+    $statLabel = '';
+    $fields = namyu_character_field_values($character);
+    foreach (namyu_character_stats() as $stat) {
+        if ($stat['key'] !== ($record['stat_key'] ?? '') || (int) ($record['stat_effect'] ?? 0) <= 0) continue;
+        $key = $stat['key'];
+        $before = (float) ($fields[$key] ?? $stat['default'] ?? $stat['min'] ?? 0);
+        $after = min((float) ($stat['max'] ?? 100), $before + (int) $record['stat_effect'] * $quantity);
+        $statGain = max(0, $after - $before);
+        $statLabel = $stat['label'];
+        if ($statGain > 0) {
+            $statUpdates = [$key => (string) $after, '_item_stat_total' => (string) ((float) ($fields['_item_stat_total'] ?? 0) + $statGain)];
+        }
     }
     $hp = max(
         0,
@@ -182,10 +259,26 @@ function namyu_consume_resource_item(
             $current["mp"] + (int) $record["mp_effect"] * $quantity,
         ),
     );
-    if ($hp === $current["hp"] && $mp === $current["mp"]) {
+    if ($statGain == 0 && $hp === $current["hp"] && $mp === $current["mp"]) {
         throw new RuntimeException(
-            "체력·마력에 변화가 없어 아이템을 사용하지 않았습니다.",
+            "체력·마력·스탯에 변화가 없어 아이템을 사용하지 않았습니다.",
         );
+    }
+    $stmt = $db->prepare(
+        "UPDATE character_inventory SET quantity=quantity-? WHERE character_id=? AND item_id=? AND quantity>=?",
+    );
+    $stmt->execute([
+        $quantity,
+        $character,
+        $item,
+        $quantity + (int) $reserved->fetchColumn(),
+    ]);
+    if ($stmt->rowCount() !== 1) {
+        throw new RuntimeException("사용 가능한 아이템 수량이 부족합니다.");
+    }
+    if ($statUpdates !== []) {
+        namyu_store_character_fields($character, $statUpdates);
+        $stats = namyu_resource_stats($character);
     }
     namyu_store_character_resources($character, $hp, $mp, $stats);
     namyu_economy_log(
@@ -196,7 +289,7 @@ function namyu_consume_resource_item(
         $quantity,
         0,
         [
-            "name" => $record["name"],
+            "name" => $record["name"], "stat" => $record["stat_key"], "statGain" => $statGain,
             "hp" => $hp - $current["hp"],
             "mp" => $mp - $current["mp"],
         ],
@@ -206,8 +299,10 @@ function namyu_consume_resource_item(
     return [
         "hp" => $hp,
         "mp" => $mp,
+        "stats" => $stats,
+        "values" => namyu_battle_stat_values($character),
         "message" =>
-            $record["name"] .
+            $record["name"] . ($statGain > 0 ? " / " . $statLabel . " +" . $statGain : "") .
             " 사용 · 체력 " .
             sprintf("%+d", $hp - $current["hp"]) .
             " · 마력 " .

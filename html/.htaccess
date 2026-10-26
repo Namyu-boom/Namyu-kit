@@ -1,5 +1,11 @@
 RewriteEngine On
 
+# Block configuration files, hidden files and editor/backup copies before serving.
+RewriteRule (^|/)\. - [F,L]
+<FilesMatch "(?i)(?:^globals\.properties$|\.(?:ini|env|log|sql|bak|old|orig|swp)$|~$)">
+    Require all denied
+</FilesMatch>
+
 # Local previews use HTTP; all deployed hosts require HTTPS.
 RewriteCond %{HTTPS} !=on
 RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?$ [NC]

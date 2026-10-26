@@ -30,6 +30,14 @@ $design['elements'] = array_replace($defaultElements, is_array($design['elements
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!namyu_verify_csrf()) {
         $error = '요청이 만료되었습니다. 다시 시도해 주세요.';
+    } elseif (($_POST['action'] ?? '') === 'reset') {
+        $next = $site;
+        $next['header']['design'] = $defaults;
+        if (namyu_save_site_config($next)) {
+            namyu_audit('site.update', 'settings', 'site', '공통 헤더 디자인 초기화');
+            namyu_redirect('/admin/header?reset=1');
+        }
+        $error = '공통 헤더 디자인을 초기화하지 못했습니다.';
     } else {
         $brand = mb_substr(trim((string) ($_POST['brand'] ?? '')), 0, 40);
         $layout = in_array($_POST['layout'] ?? '', ['left', 'center', 'split', 'free'], true)
@@ -89,7 +97,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>공통 헤더 템플릿 · NAMYU KIT</title>
         <link rel="stylesheet" href="/assets/css/core/base.css?v=20261015-3" />
-        <link rel="stylesheet" href="/assets/css/admin/admin.css?v=20261014-21" />
+        <link rel="stylesheet" href="/assets/css/admin/admin.css?v=20261026-1" />
         <link rel="stylesheet" href="/assets/css/admin/admin-header-template.css?v=20261012-1" />
         <script src="/assets/js/admin/admin-header-template.js?v=20261012-1" defer></script>
     </head>
@@ -117,6 +125,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 </header>
                 <?php if(($_GET['saved']??'')==='1'): ?>
                 <div class="admin-alert success">공통 헤더 템플릿을 저장했습니다.</div>
+                <?php endif; ?>
+                <?php if(($_GET['reset']??'')==='1'): ?>
+                <div class="admin-alert success">공통 헤더 디자인을 기본값으로 되돌렸습니다.</div>
                 <?php endif; ?>
                 <?php if($error!==''): ?>
                 <div class="admin-alert error"><?= $escape($error) ?></div>
@@ -234,8 +245,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     </div>
                     <div class="save-bar">
                         <span>메뉴 이름과 계층은 메뉴 관리에서 변경할 수 있습니다.</span>
-                        <button type="submit">헤더 템플릿 저장</button>
+                        <div class="save-bar-actions">
+                            <button type="submit" class="is-reset" form="reset-header-form" data-confirm="헤더 디자인(배치·높이·색상·위치 등)을 기본값으로 되돌릴까요? 헤더 이름과 메뉴는 그대로 유지됩니다.">기본 디자인으로 초기화</button>
+                            <button type="submit">헤더 템플릿 저장</button>
+                        </div>
                     </div>
+                </form>
+                <form id="reset-header-form" method="post" hidden>
+                    <input type="hidden" name="csrf_token" value="<?= $escape(namyu_csrf_token()) ?>" />
+                    <input type="hidden" name="action" value="reset" />
                 </form>
             </main>
         </div>

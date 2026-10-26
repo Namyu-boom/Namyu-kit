@@ -48,3 +48,5 @@
     .field-grid .full{grid-column:auto}
     .save-bar span{display:none}
 }
+.save-bar-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.save-bar button.is-reset{background:transparent;border:1px solid #ffffff66}

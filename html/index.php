@@ -15,6 +15,8 @@ if ((parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/') === '/code-
 $isHttps = namyu_is_https();
 $sessionLifetime = 60 * 60 * 12;
 ini_set("session.gc_maxlifetime", (string) $sessionLifetime);
+ini_set('session.use_strict_mode', '1');
+ini_set('session.use_only_cookies', '1');
 session_set_cookie_params([
     "lifetime" => $sessionLifetime,
     "httponly" => true,
@@ -49,12 +51,31 @@ try {
 }
 namyu_restore_remembered_login();
 $site = namyu_site_config();
+if ($path === '/bgm-player') {
+    namyu_security_headers($styleNonce, true);
+    header('Cache-Control: private, no-store');
+    require dirname(__DIR__) . '/app/views/site/bgm-player.php';
+    exit();
+}
 if (in_array($path, ["/forgot-password", "/reset-password"], true)) {
     require dirname(__DIR__) . "/app/views/account/password-reset.php";
     exit();
 }
 if ($path === "/download") {
     namyu_download_attachment(max(0, (int) ($_GET["id"] ?? 0)));
+}
+
+if ($path === "/characters/primary") {
+    $primaryUser = namyu_current_user();
+    if ($_SERVER["REQUEST_METHOD"] !== "POST" || $primaryUser === null || !namyu_verify_csrf()) {
+        http_response_code(403);
+        exit("요청 권한을 확인해 주세요.");
+    }
+    try {
+        namyu_set_primary_character((int) $primaryUser["id"], (int) ($_POST["character_id"] ?? 0));
+    } catch (RuntimeException) {
+    }
+    namyu_redirect((string) ($_POST["return"] ?? "/mypage"));
 }
 
 if ($path === "/api/markdown/preview") {
@@ -176,6 +197,11 @@ ob_start(static function (string $html) use (
     }
     if (!str_contains($html, "</head>")) {
         return $html;
+    }
+    $bgmId = namyu_youtube_id((string) ($site['bgmUrl'] ?? ''));
+    if ($bgmId !== null && !str_starts_with($path, '/admin') && !str_starts_with($path, '/preview')) {
+        $html = str_replace('</head>', '<link rel="stylesheet" href="/assets/css/core/bgm.css"><script src="/assets/js/common/bgm.js" defer></script></head>', $html);
+        $html = str_replace('</body>', '<button type="button" class="bgm-launch" id="bgm-launch">BGM 켜기</button></body>', $html);
     }
     if (!str_contains($html, '/assets/vendor/jquery/jquery-4.0.0.min.js')) {
         $html = str_replace('<head>', '<head><script src="/assets/vendor/jquery/jquery-4.0.0.min.js"></script>', $html);
@@ -595,6 +621,60 @@ if ($path === "/inventory") {
 }
 if ($path === "/shop") {
     require dirname(__DIR__) . "/app/views/shop/shop.php";
+    exit();
+}
+if (str_starts_with($path, "/party") && !namyu_party_config()["enabled"]) {
+    if ($path !== "/party") {
+        http_response_code(403);
+        header("Content-Type: application/json; charset=utf-8");
+        echo json_encode(["error" => "파티 기능을 사용하지 않습니다."], JSON_UNESCAPED_UNICODE);
+        exit();
+    }
+    http_response_code(404);
+    require dirname(__DIR__) . "/app/views/partials/not-found.php";
+    exit();
+}
+if ($path === "/party") {
+    require dirname(__DIR__) . "/app/views/explore/party.php";
+    exit();
+}
+if ($path === "/party/poll" || $path === "/party/action") {
+    while (ob_get_level() > 0) {
+        ob_end_clean();
+    }
+    header("Content-Type: application/json; charset=utf-8");
+    header("Cache-Control: no-store");
+    $partyUser = namyu_current_user();
+    $partyId = max(0, (int) ($_GET["id"] ?? ($_POST["party_id"] ?? 0)));
+    if ($partyUser === null || namyu_party_member_character($partyId, (int) $partyUser["id"]) === null) {
+        http_response_code(403);
+        echo json_encode(["error" => "파티 멤버만 볼 수 있습니다."], JSON_UNESCAPED_UNICODE);
+        exit();
+    }
+    try {
+        if ($path === "/party/action") {
+            if ($_SERVER["REQUEST_METHOD"] !== "POST" || !namyu_verify_csrf()) {
+                throw new RuntimeException("요청이 만료되었습니다. 새로고침해 주세요.");
+            }
+            namyu_party_touch($partyId, (int) $partyUser["id"]);
+            namyu_party_action((int) $partyUser["id"], $partyId, (string) ($_POST["action"] ?? ""), $_POST);
+            echo json_encode(namyu_party_view($partyId, (int) $partyUser["id"], max(0, (int) ($_POST["after"] ?? 0))), JSON_UNESCAPED_UNICODE);
+            exit();
+        }
+        $partyView = namyu_party_poll($partyId, (int) $partyUser["id"], (int) ($_GET["rev"] ?? -1), max(0, (int) ($_GET["after"] ?? 0)));
+        if ($partyView === null) {
+            http_response_code(204);
+            exit();
+        }
+        echo json_encode($partyView, JSON_UNESCAPED_UNICODE);
+    } catch (Throwable $partyError) {
+        http_response_code(422);
+        echo json_encode(["error" => $partyError instanceof RuntimeException && !$partyError instanceof PDOException ? $partyError->getMessage() : "처리하지 못했습니다. 다시 시도해 주세요."], JSON_UNESCAPED_UNICODE);
+    }
+    exit();
+}
+if ($path === "/skills") {
+    require dirname(__DIR__) . "/app/views/explore/skills.php";
     exit();
 }
 if (in_array($path, ['/adventure', '/admin/adventure'], true)) {

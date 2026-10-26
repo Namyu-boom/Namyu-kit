@@ -91,7 +91,7 @@ foreach (array_keys($templates) as $key) {
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>템플릿 관리 · NAMYU KIT</title>
         <link rel="stylesheet" href="/assets/css/core/base.css?v=20261015-3" />
-        <link rel="stylesheet" href="/assets/css/admin/admin.css?v=20261014-21" />
+        <link rel="stylesheet" href="/assets/css/admin/admin.css?v=20261026-1" />
         <link rel="stylesheet" href="/assets/css/admin/admin-templates.css?v=20261015-1" />
     </head>
     <body class="admin-page template-admin-page">

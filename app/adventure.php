@@ -113,6 +113,17 @@ function namyu_save_adventure_config(array $input): void
             "image" => $image,
             "points" => $points,
         ]);
+        foreach (namyu_explore_regions(true) as $region) {
+            $rules = $input["rules"][$region["id"]] ?? [];
+            $rate = trim((string) ($rules["battleRate"] ?? ""));
+            if ($rate !== "" && (!is_numeric($rate) || (float) $rate < 0 || (float) $rate > 100)) {
+                throw new RuntimeException("전투 확률은 0~100% 사이로 입력해 주세요.");
+            }
+            $config["regionRules"][$region["id"]] = [
+                "chapter" => mb_substr(trim((string) ($rules["chapter"] ?? "")), 0, 60),
+                "battleRate" => $rate === "" ? null : (int) $rate,
+            ];
+        }
         namyu_db()
             ->prepare(
                 "INSERT INTO settings (`key`,value_json) VALUES (?,?) ON DUPLICATE KEY UPDATE value_json=VALUES(value_json)",
@@ -126,9 +137,19 @@ function namyu_save_adventure_config(array $input): void
             ]);
         return;
     }
+    if ($kind === "skillRules") {
+        if (!namyu_valid_numeric_fields($input, ["slots" => [1, 10], "maxLevel" => [0, 20]])) {
+            throw new RuntimeException("장착 칸과 최대 강화 단계를 확인해 주세요.");
+        }
+        $config["skillRules"] = ["slots" => (int) ($input["slots"] ?? 3), "maxLevel" => (int) ($input["maxLevel"] ?? 5)];
+        namyu_db()
+            ->prepare("INSERT INTO settings (`key`,value_json) VALUES (?,?) ON DUPLICATE KEY UPDATE value_json=VALUES(value_json)")
+            ->execute(["adventure", json_encode($config, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)]);
+        return;
+    }
     if ($kind === "stats") {
         $allowed = array_column(namyu_character_stats(), "key");
-        foreach (["hp", "mp", "attack", "defense"] as $field) {
+        foreach (["hp", "mp", "attack", "defense", "agility"] as $field) {
             $value = (string) ($input[$field] ?? "");
             if ($value !== "" && !in_array($value, $allowed, true)) {
                 throw new RuntimeException("스탯을 확인해 주세요.");
@@ -138,6 +159,18 @@ function namyu_save_adventure_config(array $input): void
         foreach (["hp", "mp"] as $resource) {
             $config["recover"][$resource] =
                 ($input["recover_" . $resource] ?? "1") === "1";
+        }
+        $combat = ["critRate" => [0, 100], "critMultiplier" => [1, 5], "evasionPerAgility" => [0, 10], "evasionMax" => [0, 90], "exitPenalty" => [0, 100], "exitPenaltyFixed" => [0, 10000]];
+        if (!namyu_valid_numeric_fields($input, $combat)) {
+            throw new RuntimeException("크리티컬·회피 값의 범위를 확인해 주세요.");
+        }
+        foreach (array_keys($combat) as $field) {
+            if (isset($input[$field]) && $input[$field] !== "") {
+                $config["combat"][$field] = round((float) $input[$field], 2);
+            }
+        }
+        if (isset($input["exitPenaltyMode"])) {
+            $config["combat"]["exitPenaltyMode"] = $input["exitPenaltyMode"] === "fixed" ? "fixed" : "percent";
         }
         namyu_db()
             ->prepare(
@@ -155,7 +188,7 @@ function namyu_save_adventure_config(array $input): void
     if (
         !in_array(
             $kind,
-            ["recipes", "monsters", "clues", "skills", "outcomes"],
+            ["recipes", "monsters", "clues", "skills", "outcomes", "groups", "skillItems"],
             true,
         )
     ) {
@@ -173,7 +206,7 @@ function namyu_save_adventure_config(array $input): void
     $name = mb_substr(trim((string) ($input["name"] ?? "")), 0, 100);
     if (
         $name === "" ||
-        ($editingId === "" && count($config[$kind] ?? []) >= 100)
+        ($editingId === "" && count($config[$kind] ?? []) >= (in_array($kind, ["clues", "outcomes"], true) ? 2000 : 100))
     ) {
         throw new RuntimeException("이름과 등록 수를 확인해 주세요.");
     }
@@ -193,14 +226,11 @@ function namyu_save_adventure_config(array $input): void
             throw new RuntimeException("지역을 선택해 주세요.");
         }
         $monster = (string) ($input["monster"] ?? "");
+        $encounterData = $monster !== "" ? namyu_encounter($config, $monster) : null;
         if (
             $monster !== "" &&
-            (!isset($config["monsters"][$monster]) ||
-                !in_array(
-                    $region,
-                    $config["monsters"][$monster]["regions"] ?? [],
-                    true,
-                ))
+            ($encounterData === null ||
+                !in_array($region, $encounterData["regions"], true))
         ) {
             throw new RuntimeException(
                 "이 지역에 연결된 몬스터를 선택해 주세요.",
@@ -238,6 +268,7 @@ function namyu_save_adventure_config(array $input): void
             "stat" => $stat,
             "formula" => $formula,
             "manaCost" => max(0, min(10000, (int) ($input["manaCost"] ?? 0))),
+            "healthCost" => max(0, min(10000, (int) ($input["healthCost"] ?? 0))),
             "effect" =>
                 ($input["effect"] ?? "damage") === "heal" ? "heal" : "damage",
         ];
@@ -264,6 +295,28 @@ function namyu_save_adventure_config(array $input): void
                 throw new RuntimeException("공개된 아이템을 선택해 주세요.");
             }
         }
+    } elseif ($kind === "skillItems") {
+        $entry += namyu_save_skill_item($config, $input, $id);
+    } elseif ($kind === "groups") {
+        $regions = array_values(array_unique(array_map("intval", (array) ($input["regions"] ?? []))));
+        if (array_diff($regions, array_map("intval", array_column(namyu_explore_regions(true), "id"))) !== []) {
+            throw new RuntimeException("출현 지역을 확인해 주세요.");
+        }
+        $members = [];
+        foreach ((array) ($input["members"] ?? []) as $member) {
+            $monsterId = (string) ($member["monster"] ?? "");
+            if ($monsterId === "") {
+                continue;
+            }
+            if (!isset($config["monsters"][$monsterId])) {
+                throw new RuntimeException("무리 구성 몬스터를 확인해 주세요.");
+            }
+            $members[] = ["monster" => $monsterId, "count" => max(1, min(5, (int) ($member["count"] ?? 1)))];
+        }
+        if ($members === [] || array_sum(array_column($members, "count")) > 10) {
+            throw new RuntimeException("무리는 몬스터 1~10마리로 구성해 주세요.");
+        }
+        $entry += ["regions" => $regions, "members" => array_slice($members, 0, 5)];
     } elseif ($kind === "monsters") {
         $image=isset($input['remove_image'])?'':(string)($input['image']??$config['monsters'][$editingId]['image']??'');
         if($image!==''&&!preg_match('~^/media\?file=[a-f0-9]{32}\.(?:png|jpe?g|webp|gif)$~D',$image))throw new RuntimeException('몬스터 이미지 파일을 확인해 주세요.');
@@ -288,6 +341,7 @@ function namyu_save_adventure_config(array $input): void
         ];
         $entry += [
             "defense" => max(0, min(1000, (int) ($input["defense"] ?? 0))),
+            "agility" => max(0, min(1000, (int) ($input["agility"] ?? 0))),
             "rewardItem" => max(0, (int) ($input["rewardItem"] ?? 0)),
             "rewardQuantity" => max(
                 1,
@@ -307,9 +361,30 @@ function namyu_save_adventure_config(array $input): void
         if (!$stmt->fetchColumn()) {
             throw new RuntimeException("공개된 탐색 지역을 선택해 주세요.");
         }
+        $item = max(0, (int) ($input["rewardItem"] ?? 0));
+        if ($item > 0 && namyu_item($item) === null) {
+            throw new RuntimeException("공개된 보상 아이템을 선택해 주세요.");
+        }
+        $failMonster = (string) ($input["failMonster"] ?? "");
+        if (
+            $failMonster !== "" &&
+            (!isset($config["monsters"][$failMonster]) ||
+                !in_array($region, $config["monsters"][$failMonster]["regions"] ?? [], true))
+        ) {
+            throw new RuntimeException("이 지역에 연결된 몬스터를 선택해 주세요.");
+        }
+        // 횟수·성공률·보상·함정은 파티 출정 조사에만 적용된다.
         $entry += [
             "region" => $region,
             "text" => mb_substr(trim((string) ($input["text"] ?? "")), 0, 2000),
+            "uses" => max(0, min(99, (int) ($input["uses"] ?? 1))),
+            "successRate" => max(0, min(100, (int) ($input["successRate"] ?? 100))),
+            "reward" => max(0, min(1000000, (int) ($input["reward"] ?? 0))),
+            "rewardItem" => $item,
+            "rewardQuantity" => max(1, min(999, (int) ($input["rewardQuantity"] ?? 1))),
+            "failText" => mb_substr(trim((string) ($input["failText"] ?? "")), 0, 2000),
+            "trapDamage" => max(0, min(10000, (int) ($input["trapDamage"] ?? 0))),
+            "failMonster" => $failMonster,
         ];
     }
     $config[$kind][$id] = $entry;
@@ -471,8 +546,8 @@ function namyu_adventure_action(
             if (time() - ($state["endedAt"] ?? 0) < 3) {
                 throw new RuntimeException("잠시 후 다시 도전해 주세요.");
             }
-            $monster = $config["monsters"][$id] ?? null;
-            if (!$monster) {
+            $encounterData = namyu_encounter($config, $id);
+            if ($encounterData === null) {
                 throw new RuntimeException("몬스터가 없습니다.");
             }
             $regionId = max(0, (int) ($_POST["region_id"] ?? 0));
@@ -490,20 +565,25 @@ function namyu_adventure_action(
                 }
             }
             if (
-                ($regionId > 0 || !empty($monster["regions"])) &&
-                !in_array($regionId, $monster["regions"] ?? [], true)
+                ($regionId > 0 || !empty($encounterData["regions"])) &&
+                !in_array($regionId, $encounterData["regions"], true)
             ) {
                 throw new RuntimeException(
                     "이 지역에는 해당 몬스터가 출현하지 않습니다.",
                 );
             }
-            if ($regionId > 0 && !$encounter) {
+            if (!$encounter || $regionId < 1) {
                 throw new RuntimeException(
-                    "이 지역의 전투는 탐색 중 몬스터와 조우하면 시작됩니다.",
+                    "전투는 탐색 중 몬스터와 조우하면 시작됩니다.",
                 );
             }
             if (!$character) {
                 throw new RuntimeException("전투할 캐릭터를 선택해 주세요.");
+            }
+            if (namyu_party_busy_character($character)) {
+                throw new RuntimeException(
+                    "파티 출정 중인 캐릭터는 개인 전투를 시작할 수 없습니다.",
+                );
             }
             $owned = $db->prepare(
                 'SELECT id FROM characters WHERE id=? AND owner_id=? AND status="approved" FOR UPDATE',
@@ -514,6 +594,10 @@ function namyu_adventure_action(
             }
             $values = namyu_battle_stat_values($character);
             $stats = namyu_resource_stats($character, $config);
+            $gear = namyu_character_gear($character, $config);
+            foreach (["attack", "defense", "agility"] as $field) {
+                $stats[$field] = (int) ($stats[$field] ?? 0) + (int) round($gear["passive"][$field] ?? 0);
+            }
             $resources = namyu_character_resources($character, $stats);
             foreach (["hp", "mp"] as $resource) {
                 if ($config["recover"][$resource] ?? true) {
@@ -538,18 +622,19 @@ function namyu_adventure_action(
                 "stats" => $stats,
                 "values" => $values,
                 "skills" => namyu_character_skills($character, $config),
-                "monster" => $monster,
+                "gear" => $gear,
+                "encounterName" => $encounterData["name"],
+                "enemies" => $encounterData["enemies"],
                 "hp" => $resources["hp"],
                 "mp" => $resources["mp"],
-                "enemyHp" => $monster["hp"],
                 "status" => "active",
                 "turn" => 0,
             ];
-            $message = $monster["name"] . " 전투 시작!";
+            $message = $encounterData["name"] . " 전투 시작!" . (count($encounterData["enemies"]) > 1 ? " 적 " . count($encounterData["enemies"]) . "마리" : "");
         } elseif (
             in_array(
                 $action,
-                ["attack", "defend", "flee", "skill", "item"],
+                ["attack", "defend", "flee", "skill", "item", "abandon", "gear"],
                 true,
             )
         ) {
@@ -567,131 +652,8 @@ function namyu_adventure_action(
                     "전투 캐릭터의 승인 또는 소유권을 확인해 주세요.",
                 );
             }
-            $battle["turn"]++;
-            if ($action === "flee") {
-                $battle["status"] = "fled";
-                $message = "전투에서 도주했습니다.";
-            } else {
-                $attack = (int) ($battle["stats"]["attack"] ?? 12);
-                $damage = max(
-                    1,
-                    $attack +
-                        random_int(-2, 2) -
-                        (int) ($battle["monster"]["defense"] ?? 0),
-                );
-                if ($action === "defend") {
-                    $damage = max(1, (int) ceil($damage / 3));
-                }
-                $skillMessage = "";
-                if ($action === "item") {
-                    $effect = namyu_consume_resource_item(
-                        $user,
-                        $character,
-                        (int) $id,
-                        1,
-                        $battle,
-                        $battle["stats"],
-                    );
-                    $battle["hp"] = $effect["hp"];
-                    $battle["mp"] = $effect["mp"];
-                    $damage = 0;
-                    $skillMessage = $effect["message"] . ". ";
-                }
-                if ($action === "skill") {
-                    $skill = $battle["skills"][$id] ?? null;
-                    if (!$skill) {
-                        throw new RuntimeException(
-                            "사용할 수 없는 스킬입니다.",
-                        );
-                    }
-                    if (($battle["mp"] ?? 0) < $skill["manaCost"]) {
-                        throw new RuntimeException("마력이 부족합니다.");
-                    }
-                    $battle["mp"] -= $skill["manaCost"];
-                    $rolled = namyu_battle_formula(
-                        $skill["formula"],
-                        $battle["values"] ?? [],
-                        $skill["stat"],
-                    );
-                    $skillMessage =
-                        $skill["name"] . " 계산 결과 " . $rolled . ". ";
-                    if ($skill["effect"] === "heal") {
-                        $beforeHealing = $battle["hp"];
-                        $battle["hp"] = min(
-                            $battle["stats"]["hp"],
-                            $battle["hp"] + $rolled,
-                        );
-                        $damage = 0;
-                        $skillMessage .=
-                            "체력 " .
-                            ($battle["hp"] - $beforeHealing) .
-                            " 회복. ";
-                    } else {
-                        $damage = max(
-                            0,
-                            $rolled -
-                                (int) ($battle["monster"]["defense"] ?? 0),
-                        );
-                    }
-                }
-                $battle["enemyHp"] = max(0, $battle["enemyHp"] - $damage);
-                $message =
-                    $skillMessage .
-                    ($action === "item" ||
-                    ($action === "skill" && ($skill["effect"] ?? "") === "heal")
-                        ? ""
-                        : $damage . " 피해를 주었습니다.");
-                if ($battle["enemyHp"] === 0) {
-                    $battle["status"] = "won";
-                    namyu_credit_wallet($user, $battle["monster"]["reward"]);
-                    $message .= " 승리! 보상 " . $battle["monster"]["reward"];
-                    $rewardItem = (int) ($battle["monster"]["rewardItem"] ?? 0);
-                    $drop =
-                        $rewardItem > 0 &&
-                        random_int(1, 100) <=
-                            ($battle["monster"]["dropRate"] ?? 100) &&
-                        namyu_item($rewardItem) !== null;
-                    if ($drop) {
-                        namyu_character_add_inventory(
-                            $character,
-                            $rewardItem,
-                            (int) $battle["monster"]["rewardQuantity"],
-                        );
-                        $message .=
-                            " · 아이템 획득 " .
-                            (int) $battle["monster"]["rewardQuantity"] .
-                            "개";
-                    }
-                    namyu_economy_log(
-                        $user,
-                        $character,
-                        "battle",
-                        $drop ? $rewardItem : 0,
-                        $drop ? (int) $battle["monster"]["rewardQuantity"] : 0,
-                        (int) $battle["monster"]["reward"],
-                        ["name" => $battle["monster"]["name"]],
-                    );
-                } elseif ($battle["hp"] === 0) {
-                    $battle["status"] = "lost";
-                    $message .= " 체력이 0이 되어 전투가 끝났습니다.";
-                } else {
-                    $received = max(
-                        1,
-                        $battle["monster"]["attack"] +
-                            random_int(-2, 2) -
-                            (int) ($battle["stats"]["defense"] ?? 0),
-                    );
-                    if ($action === "defend") {
-                        $received = max(1, (int) ceil($received / 3));
-                    }
-                    $battle["hp"] = max(0, $battle["hp"] - $received);
-                    $message .= " 받은 피해 " . $received;
-                    if ($battle["hp"] === 0 || $battle["turn"] >= 100) {
-                        $battle["status"] = "lost";
-                        $message .= " 전투 종료.";
-                    }
-                }
-            }
+            $battle = namyu_battle_normalize($battle);
+            $message = namyu_solo_battle_turn($battle, $action, $id, max(0, (int) ($_POST["target"] ?? 0)), $user, $character, $config);
             if ($battle["status"] !== "active") {
                 if ($battle["hp"] === 0) {
                     $battle["exitReason"] = "hp_zero";
@@ -706,6 +668,11 @@ function namyu_adventure_action(
                 $battle["mp"],
                 $battle["stats"],
             );
+        } elseif ($action === "dismiss") {
+            if (($state["battle"]["status"] ?? "") === "active") {
+                throw new RuntimeException("진행 중인 전투는 끝내거나 퇴장해야 닫을 수 있습니다.");
+            }
+            unset($state["battle"], $state["message"]);
         } else {
             throw new RuntimeException("지원하지 않는 행동입니다.");
         }

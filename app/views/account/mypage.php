@@ -82,7 +82,7 @@ $myPosts = $stmt->fetchAll() ?: [];
         <title>마이페이지 · <?= $escape($site["name"] ?? "NAMYU") ?></title>
         <link rel="stylesheet" href="/assets/css/core/base.css?v=20261015-3" />
         <link rel="stylesheet" href="/assets/css/core/published-page.css?v=20261015-8" />
-        <link rel="stylesheet" href="/assets/css/admin/admin.css?v=20261014-21" />
+        <link rel="stylesheet" href="/assets/css/admin/admin.css?v=20261026-1" />
     </head>
     <body>
         <header class="published-header">

@@ -83,6 +83,11 @@ foreach ($blocks as &$runtimeBlock) {
     if (($runtimeBlock['type'] ?? '') !== 'profile') {
         continue;
     }
+    if ($pageKey === 'home' && namyu_current_user() === null) {
+        $runtimeBlock['runtimeCollection'] = 'login';
+        $runtimeBlock['link'] = '';
+        continue;
+    }
     $runtimeBlock['link'] =
         $currentCharacter !== null
             ? '/characters?id=' . (int) $currentCharacter['id']
@@ -172,7 +177,7 @@ $headerHeight = max(480, (int) ($headerDocument['canvas']['height'] ?? 1080));
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title><?= $escape($pageMeta['label']) ?> · <?= $escape($site['name'] ?? 'NAMYU') ?></title>
         <link rel="stylesheet" href="/assets/css/core/base.css?v=20261015-3" />
-        <link rel="stylesheet" href="/assets/css/core/published-page.css?v=20261015-8" />
+        <link rel="stylesheet" href="/assets/css/core/published-page.css?v=20261026-1" />
         <script src="/assets/js/common/space-effects.js?v=20261014-10" defer></script>
         <style nonce="<?= $escape($styleNonce) ?>">
             

@@ -13,10 +13,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $postRegion = max(0, (int) ($_POST['region_id'] ?? 0));
         namyu_post_region_message((int) $user['id'], $postRegion, (string) ($_POST['body'] ?? ''));
         namyu_redirect('/explore?region=' . $postRegion . '#chat');
+    } elseif (($exploreCharacter = namyu_inventory_character((int) $user['id'])) === null) {
+        $error = '탐색할 캐릭터를 선택해 주세요.';
+    } elseif (($blocker = namyu_entry_blocker($exploreCharacter)) !== null) {
+        $error = $blocker;
     } elseif (namyu_run_explore((int) $user['id'], max(0, (int) ($_POST['region_id'] ?? 0)))) {
         $currentState = namyu_adventure_state((int) $user['id']);
         if (($currentState['battle']['status'] ?? '') === 'active') {
-            namyu_redirect('/adventure?region_id=' . (int) $_POST['region_id']);
+            namyu_redirect('/explore?region=' . (int) $_POST['region_id']);
         }
         namyu_redirect('/explore?completed=1&region=' . (int) $_POST['region_id']);
     } else {
@@ -59,6 +63,8 @@ $regionHasOutcomes = static fn(int $id): bool => (bool) array_filter(
         <link rel="stylesheet" href="/assets/css/core/published-page.css?v=20261015-8" />
         <link rel="stylesheet" href="/assets/css/feature/adventure-map.css?v=20261015-4" />
         <link rel="stylesheet" href="/assets/css/feature/fishing.css?v=20261014-21" />
+        <link rel="stylesheet" href="/assets/css/feature/adventure.css?v=20261026-3" />
+        <script src="/assets/js/feature/battle-modal.js?v=20261026-1" defer></script>
         <?php if ($selectedRegion !== null): ?>
         <script src="/assets/js/feature/fishing-chat.js?v=20261015-3" defer></script>
         <?php endif; ?>
@@ -72,13 +78,17 @@ $regionHasOutcomes = static fn(int $id): bool => (bool) array_filter(
             <nav>
                 <a href="/adventure">조사 · 조합 · 전투</a>
                 <a href="/explore" aria-current="page">탐색</a>
+                <?php if (namyu_party_config()['enabled']): ?><a href="/party">파티</a><?php endif; ?>
                 <a href="/inventory">인벤토리</a>
+                <a href="/skills">스킬</a>
                 <a href="/shop">상점</a>
             </nav>
             <a href="/mypage">마이페이지</a>
         </header>
         <main class="notice-shell">
-            <?php if ($user !== null) namyu_render_inventory_selector((int)$user['id']); ?>
+            <?php if ($user !== null): namyu_render_inventory_selector((int)$user['id']); $energyCharacter = namyu_inventory_character((int) $user['id']); if ($energyCharacter !== null): $energy = namyu_character_resources($energyCharacter); ?>
+            <p class="explore-energy">기력 <?= (int) $energy['stamina'] ?> / <?= (int) $energy['maxStamina'] ?> · 체력 <?= (int) $energy['hp'] ?> / <?= (int) $energy['maxHp'] ?> · 탐색 1회마다 기력 1을 씁니다.</p>
+            <?php endif; endif; ?>
             <?php if ($selectedRegion !== null): ?>
             <header class="notice-heading">
                 <p><a href="/explore">← 탐색 지역 목록</a></p>
@@ -111,6 +121,7 @@ $regionHasOutcomes = static fn(int $id): bool => (bool) array_filter(
                     <button type="submit" class="fishing-cast-button" <?= !$hasOutcomes ? 'disabled' : '' ?>><?= $hasOutcomes ? '탐색하기' : '등록된 탐색 결과 없음' ?></button>
                 </form>
                 <p><a href="/adventure?region_id=<?= (int) $selectedRegion['id'] ?>">이 지역에서 조사 · 조합 · 전투하기 →</a></p>
+                <?php if (namyu_party_config()['enabled'] && namyu_user_parties((int) $user['id']) !== []): ?><p><a href="/party">파티와 함께 출정하기 →</a></p><?php endif; ?>
                 <?php else: ?>
                 <p><a href="/login?next=/explore?region=<?= (int) $selectedRegion['id'] ?>">로그인</a> 후 탐색할 수 있어요.</p>
                 <?php endif; ?>
@@ -157,14 +168,16 @@ $regionHasOutcomes = static fn(int $id): bool => (bool) array_filter(
             <p class="board-form-error"><?= $escape($error) ?></p>
             <?php endif; ?>
             <?php $mapRegions = $regions; require __DIR__ . '/adventure-map.php'; ?>
+            <?php $chapterOf = static fn(array $region): string => namyu_region_rules($config, (int) $region['id'])['chapter']; usort($regions, static fn(array $a, array $b): int => ($chapterOf($a) === '') <=> ($chapterOf($b) === '') ?: strnatcmp($chapterOf($a), $chapterOf($b))); ?>
             <div class="public-gallery-list">
-                <?php foreach ($regions as $region): $hasOutcomes = $regionHasOutcomes((int) $region['id']); ?>
+                <?php foreach ($regions as $region): $hasOutcomes = $regionHasOutcomes((int) $region['id']) || namyu_region_rules($config, (int) $region['id'])['battleRate'] !== null; $chapter = $chapterOf($region); ?>
                 <article id="explore-region-<?= (int) $region['id'] ?>">
                     <?php if (($region['imagePath'] ?? '') !== ''): ?>
                     <img src="<?= $escape($region['imagePath']) ?>" alt="" />
                     <?php else: ?>
                     <span class="gallery-placeholder">탐색 지역</span>
                     <?php endif; ?>
+                    <?php if ($chapter !== ''): ?><small><?= $escape($chapter) ?></small><?php endif; ?>
                     <strong><?= $escape($region['name']) ?></strong>
                     <small>조사 <?= count(array_filter($config['clues'] ?? [], static fn($entry) => (int) $entry['region'] === (int) $region['id'])) ?>곳 · 몬스터 <?= count(array_filter($config['monsters'] ?? [], static fn($entry) => in_array((int) $region['id'], $entry['regions'] ?? [], true))) ?>종</small>
                     <small><?= $escape($region['description']) ?></small>
@@ -181,6 +194,7 @@ $regionHasOutcomes = static fn(int $id): bool => (bool) array_filter(
                 <?php endif; ?>
             </div>
             <?php endif; ?>
+            <?php if ($user !== null) { $state = namyu_adventure_state((int) $user['id']); $battleReturn = '/explore' . ($selectedRegion !== null ? '?region=' . (int) $selectedRegion['id'] : ''); require __DIR__ . '/battle-modal.php'; } ?>
         </main>
     </body>
 </html>

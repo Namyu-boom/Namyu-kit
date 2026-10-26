@@ -54,6 +54,7 @@ if ($categoryFilter) {
                 <a href="/fishing">낚시</a>
                 <a href="/shop">상점</a>
                 <a href="/inventory" aria-current="page">인벤토리</a>
+                <a href="/skills">스킬</a>
             </nav>
             <a href="/mypage">마이페이지</a>
         </header>
@@ -90,7 +91,7 @@ if ($categoryFilter) {
                     <strong><?= $escape($item['name']) ?> × <?= (int) $item['quantity'] ?></strong>
                     <small><?= $escape($item['categoryName'] ?? $item['type']) ?> · <?= $escape($item['description']) ?></small>
                     <?php if($characterId!==null): ?>
-                    <?php if(!empty($item['can_use'])): ?><form method="post" class="inventory-action"><?php $transactionFields('use',(int)$item['id']); ?><span>체력 <?= sprintf('%+d',(int)$item['hp_effect']) ?> · 마력 <?= sprintf('%+d',(int)$item['mp_effect']) ?></span><label>수량<input name="quantity" type="number" min="1" max="<?= min(99,(int)$item['quantity']) ?>" value="1" required></label><button>사용</button></form><?php endif; ?>
+                    <?php if(!empty($item['can_use'])): ?><form method="post" class="inventory-action"><?php $transactionFields('use',(int)$item['id']); ?><span>체력 <?= sprintf('%+d',(int)$item['hp_effect']) ?> · 마력 <?= sprintf('%+d',(int)$item['mp_effect']) ?><?php if(!empty($item['stat_key']) && !empty($item['stat_effect'])): ?> / <?= $escape($item['stat_key']) ?> +<?= (int)$item['stat_effect'] ?><?php endif; ?></span><label>수량<input name="quantity" type="number" min="1" max="<?= min(99,(int)$item['quantity']) ?>" value="1" required></label><button>사용</button></form><?php endif; ?>
                     <?php if(!empty($item['can_sell'])): ?><form method="post" class="inventory-action"><?php $transactionFields('sell',(int)$item['id']); ?><span>개당 판매가 <?= (int)$item['sell_price'] ?> <?= $escape($currencyName) ?></span><label>수량<input type="number" name="quantity" min="1" max="<?= min(999,(int)$item['quantity']) ?>" value="1" required></label><button>판매</button></form><?php endif; ?>
                     <?php if(!empty($item['can_gift']) && $recipients): ?><form method="post" class="inventory-action"><?php $transactionFields('gift',(int)$item['id']); ?><label>받을 캐릭터<select name="target" required><?php foreach($recipients as $recipient): if((int)$recipient['id']===$characterId)continue; ?><option value="<?= (int)$recipient['id'] ?>"><?= $escape($recipient['name']) ?> · #<?= (int)$recipient['id'] ?></option><?php endforeach; ?></select></label><label>수량<input name="quantity" type="number" min="1" max="<?= min(999,(int)$item['quantity']) ?>" value="1" required></label><button>선물 보내기</button></form><?php endif; ?>
                     <?php endif; ?>

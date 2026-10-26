@@ -8,6 +8,10 @@ require_once __DIR__ . '/markdown.php';
 require_once __DIR__ . '/extensions.php';
 require_once __DIR__ . '/template-package.php';
 require_once __DIR__ . '/adventure.php';
+require_once __DIR__ . '/battle.php';
+require_once __DIR__ . '/skill-items.php';
+require_once __DIR__ . '/party.php';
+require_once __DIR__ . '/adventure-sheet.php';
 require_once __DIR__ . '/battle-formula.php';
 require_once __DIR__ . '/economy.php';
 require_once __DIR__ . '/resources.php';
@@ -15,6 +19,7 @@ require_once __DIR__ . '/explore-results.php';
 require_once __DIR__ . '/editor-validation.php';
 require_once __DIR__ . '/attachments.php';
 require_once __DIR__ . '/password-reset.php';
+require_once __DIR__ . '/bgm.php';
 
 function namyu_escape(mixed $value): string
 {
@@ -28,11 +33,11 @@ function namyu_color(mixed $value, string $fallback): string
 function namyu_safe_link(mixed $value): string
 {
     $link = trim((string) $value);
-    if ($link === '' || strlen($link) > 2048) {
+    if ($link === '' || strlen($link) > 2048 || preg_match('/[\x00-\x20\x7f\\\\]/', $link)) {
         return '';
     }
     if (str_starts_with($link, '/') && !str_starts_with($link, '//')) {
-        return $link;
+        return namyu_local_path($link, '');
     }
     if (
         filter_var($link, FILTER_VALIDATE_URL) !== false &&
@@ -547,8 +552,11 @@ function namyu_migrate(): void
     namyu_migrate_extensions();
     namyu_migrate_adventure();
     namyu_migrate_economy();
+    namyu_migrate_primary_character();
     namyu_migrate_resources();
     namyu_migrate_explore_results();
+    namyu_migrate_parties();
+    namyu_migrate_skill_items();
     $done = true;
 }
 function namyu_site_config(): array
@@ -1261,7 +1269,7 @@ function namyu_items(bool $admin = false, string $type = ''): array
         $params[] = $type;
     }
     $stmt = namyu_db()->prepare(
-        'SELECT id,slug,name,type,description,price,sell_price,shop_enabled,can_sell,can_gift,can_use,hp_effect,mp_effect,image_path AS imagePath,status,category_id AS categoryId,(SELECT name FROM item_categories WHERE id=economy_items.category_id) AS categoryName,created_at AS createdAt,updated_at AS updatedAt FROM economy_items WHERE ' .
+        'SELECT id,slug,name,type,description,price,sell_price,shop_enabled,can_sell,can_gift,can_use,hp_effect,mp_effect,stat_key,stat_effect,image_path AS imagePath,status,category_id AS categoryId,(SELECT name FROM item_categories WHERE id=economy_items.category_id) AS categoryName,created_at AS createdAt,updated_at AS updatedAt FROM economy_items WHERE ' .
             implode(' AND ', $where) .
             ' ORDER BY type,name',
     );
@@ -1271,7 +1279,7 @@ function namyu_items(bool $admin = false, string $type = ''): array
 function namyu_item(int $id, bool $admin = false): ?array
 {
     $stmt = namyu_db()->prepare(
-        'SELECT id,slug,name,type,description,price,sell_price,shop_enabled,can_sell,can_gift,can_use,hp_effect,mp_effect,image_path AS imagePath,status,category_id AS categoryId,(SELECT name FROM item_categories WHERE id=economy_items.category_id) AS categoryName FROM economy_items WHERE id=?' .
+        'SELECT id,slug,name,type,description,price,sell_price,shop_enabled,can_sell,can_gift,can_use,hp_effect,mp_effect,stat_key,stat_effect,image_path AS imagePath,status,category_id AS categoryId,(SELECT name FROM item_categories WHERE id=economy_items.category_id) AS categoryName FROM economy_items WHERE id=?' .
             ($admin ? '' : " AND status='published'"),
     );
     $stmt->execute([$id]);
@@ -1530,6 +1538,11 @@ function namyu_run_explore(int $userId, int $regionId): bool
     $db->beginTransaction();
     try {
         if (!namyu_activity_ready($userId, 'explore')) {
+            $db->rollBack();
+            return false;
+        }
+        $character = namyu_inventory_character($userId);
+        if ($character === null || !namyu_consume_entry($character)) {
             $db->rollBack();
             return false;
         }
@@ -2117,6 +2130,9 @@ function namyu_backup_tables(): array
         'post_attachments',
         'content_reports',
         'audit_logs',
+        'adventure_parties',
+        'adventure_party_members',
+        'adventure_party_logs',
     ];
 }
 function namyu_create_backup(): array
@@ -2324,7 +2340,7 @@ function namyu_validate_backup(array $backup): bool
         return false;
     }
     foreach (namyu_backup_tables() as $table) {
-        if (in_array($table, ['adventure_states','character_inventory','character_resources','economy_logs'], true) && !array_key_exists($table, $backup['tables'])) continue;
+        if (in_array($table, ['adventure_states','character_inventory','character_resources','economy_logs','adventure_parties','adventure_party_members','adventure_party_logs'], true) && !array_key_exists($table, $backup['tables'])) continue;
         if (!array_key_exists($table, $backup['tables']) || !is_array($backup['tables'][$table])) {
             return false;
         }
@@ -2589,10 +2605,16 @@ function namyu_user_public_profile(int $id): ?array
     if (!is_array($user)) {
         return null;
     }
+    $viewer = namyu_current_user();
+    $member = $viewer !== null ? 1 : 0;
+    $admin = $viewer !== null && in_array($viewer['role'], ['admin', 'owner'], true) ? 1 : 0;
     $stmt = namyu_db()->prepare(
-        'SELECT id,title,created_at AS createdAt FROM posts WHERE author_id=? AND status="published" ORDER BY id DESC LIMIT 10',
+        'SELECT p.id,p.title,p.created_at AS createdAt FROM posts p JOIN boards b ON b.id=p.board_id WHERE p.author_id=? AND p.status="published" AND p.password_hash IS NULL AND (b.read_permission="all" OR (b.read_permission="member" AND ?=1) OR (b.read_permission="admin" AND ?=1)) ORDER BY p.id DESC LIMIT 10',
     );
-    $stmt->execute([$id]);
+    $stmt->bindValue(1, $id, PDO::PARAM_INT);
+    $stmt->bindValue(2, $member, PDO::PARAM_INT);
+    $stmt->bindValue(3, $admin, PDO::PARAM_INT);
+    $stmt->execute();
     $user['posts'] = $stmt->fetchAll() ?: [];
     $stmt = namyu_db()->prepare(
         'SELECT id,name,summary,image_path AS imagePath FROM characters WHERE owner_id=? AND status="approved" ORDER BY id DESC LIMIT 10',
@@ -2736,27 +2758,27 @@ function namyu_change_password(int $id, string $current, string $next, bool $adm
 }
 function namyu_withdraw_user(int $id, string $password): bool
 {
-    $user = namyu_user($id);
-    if ($user === null || !password_verify($password, (string) $user['passwordHash'])) {
-        return false;
-    }
-    if ((string) $user['role'] === 'owner') {
-        try {
-            $owners = (int) namyu_db()
-                ->query("SELECT COUNT(*) FROM users WHERE role='owner' AND active=1")
-                ->fetchColumn();
-            if ($owners < 2) {
-                return false;
-            }
-        } catch (Throwable) {
+    $db = namyu_db();
+    try {
+        $db->beginTransaction();
+        // Use the same lock order as administrative role changes. Two owners
+        // must not both pass the last-owner check before either is deleted.
+        $owners = $db->query("SELECT id FROM users WHERE role='owner' AND active=1 FOR UPDATE")->fetchAll();
+        $lookup = $db->prepare('SELECT password_hash,role,active FROM users WHERE id=? FOR UPDATE');
+        $lookup->execute([$id]);
+        $user = $lookup->fetch();
+        if (!$user || !password_verify($password, (string) $user['password_hash'])
+            || ($user['role'] === 'owner' && (int) $user['active'] === 1 && count($owners) < 2)) {
+            $db->rollBack();
             return false;
         }
-    }
-    try {
-        $stmt = namyu_db()->prepare('DELETE FROM users WHERE id=?');
+        $stmt = $db->prepare('DELETE FROM users WHERE id=?');
         $stmt->execute([$id]);
-        return $stmt->rowCount() > 0;
+        $deleted = $stmt->rowCount() > 0;
+        $db->commit();
+        return $deleted;
     } catch (Throwable) {
+        if ($db->inTransaction()) $db->rollBack();
         return false;
     }
 }
@@ -2930,10 +2952,14 @@ function namyu_current_character(): ?array
     if ($user === null) {
         return null;
     }
+    $primary = namyu_primary_character((int) $user['id']);
+    if ($primary === null) {
+        return null;
+    }
     $stmt = namyu_db()->prepare(
-        "SELECT id,name,summary,image_path,growth_stage FROM characters WHERE owner_id=? AND status='approved' ORDER BY id LIMIT 1",
+        "SELECT id,name,summary,image_path,growth_stage FROM characters WHERE id=?",
     );
-    $stmt->execute([(int) $user['id']]);
+    $stmt->execute([$primary]);
     $character = $stmt->fetch();
     if (!$character) {
         return null;
@@ -2948,13 +2974,15 @@ function namyu_current_character(): ?array
 }
 function namyu_redirect(string $path): never
 {
+    $path = namyu_local_path($path);
     header('Location: ' . $path, true, 303);
     exit();
 }
-function namyu_security_headers(string $nonce): void
+function namyu_security_headers(string $nonce, bool $bgm = false): void
 {
+    $frames = $bgm ? "'self' https://www.youtube-nocookie.com" : "'self'";
     header(
-        "Content-Security-Policy: default-src 'self'; frame-src 'self'; style-src 'self' 'nonce-{$nonce}'; img-src 'self' data: blob:; font-src 'self'; script-src 'self'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'",
+        "Content-Security-Policy: default-src 'self'; frame-src {$frames}; style-src 'self' 'nonce-{$nonce}'; img-src 'self' data: blob:; font-src 'self'; script-src 'self'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'; object-src 'none'",
     );
     header('Referrer-Policy: strict-origin-when-cross-origin');
     header('X-Content-Type-Options: nosniff');

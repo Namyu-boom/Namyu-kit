@@ -52,3 +52,41 @@
 .battle-hint{font-size:12px;opacity:.7;margin:4px 0 0}
 .battle-result-actions{display:flex;justify-content:center}
 .battle-monster-card .battle-start-btn{background:#c0485a}
+.battle-encounter{margin:0;text-align:center;font-weight:700;letter-spacing:.04em}
+.battle-enemies{display:grid;gap:14px}
+.battle-enemies.is-group{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px}
+.battle-enemies.is-group .battle-enemy{grid-template-columns:56px minmax(0,1fr);justify-items:stretch;align-items:center;gap:8px 12px;padding:10px;border:1px solid rgba(255,255,255,.08);border-radius:12px;text-align:left}
+.battle-enemies.is-group .battle-portrait{width:56px;height:56px;border-radius:10px;animation:none}
+.battle-enemies.is-group .battle-portrait-fallback{font-size:30px}
+.battle-enemies.is-group .battle-hpblock{max-width:none;margin:0}
+.battle-enemies.is-group .battle-enemy-stats{text-align:left}
+.battle-enemies.is-group form{grid-column:1/-1}
+.battle-enemies.is-group .battle-cmd{width:100%;flex-direction:row;justify-content:center;gap:6px;min-width:0;padding:8px}
+.battle-enemies.is-group .battle-cmd-icon{font-size:16px}
+.battle-enemy form{display:flex;justify-content:center}
+.battle-enemy.is-down{opacity:.4;filter:grayscale(1)}
+.battle-enemy-stats{font-size:11px;opacity:.75;text-align:center}
+.battle-command-row form:has(select){display:flex;flex-direction:column;gap:4px}
+.battle-command-row form select{padding:4px 8px;border-radius:8px;font:inherit;font-size:12px}
+.battle-modal{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:16px;background:rgba(14,12,24,.72);backdrop-filter:blur(3px);overflow-y:auto}
+.battle-modal-panel{width:min(720px,100%);max-height:calc(100dvh - 32px);overflow-y:auto;border-radius:18px;box-shadow:0 24px 64px rgba(0,0,0,.5);animation:battle-modal-in .25s ease}
+.battle-modal .battle-stage{border-radius:18px}
+.battle-modal .battle-topbar h2{margin:0;font-size:18px}
+.battle-modal .battle-topbar h2 small{font-size:12px;font-weight:400;opacity:.7}
+.battle-error{margin:0;padding:10px 14px;border-radius:10px;background:#c0485a;color:#fff}
+body.has-battle-modal{overflow:hidden}
+@keyframes battle-modal-in{from{opacity:0;transform:translateY(12px) scale(.98)}}
+@media(prefers-reduced-motion:reduce){.battle-modal-panel{animation:none}}
+.battle-cmd.is-gear{background:#8a5fbf}
+.skill-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px}
+.skills-shell .skill-card{display:grid;gap:8px;padding:16px;border:1px solid #e6e3df;border-radius:12px;background:#faf9f7}
+.skills-shell .skill-card.is-equipped{border-color:#816d8e;box-shadow:0 0 0 1px #816d8e}
+.skill-card header{display:grid;gap:2px}
+.skill-family{font-size:12px;opacity:.7}
+.skill-level{color:#816d8e}
+.skill-card p{margin:0}
+.skill-card small{font-size:12px;opacity:.75}
+.skill-actions{display:grid;gap:8px}
+.skill-actions form{display:grid;gap:4px}
+.skills-shell button.is-primary{background:#816d8e}
+.skill-error{background:#fbe9ec;color:#9b2c3d}

@@ -2,6 +2,7 @@
 declare(strict_types=1);
 $error = '';
 $success = ($_GET['saved'] ?? '') === '1';
+$resetDone = ($_GET['reset'] ?? '') === '1';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!namyu_verify_csrf()) {
         $error = '요청이 만료되었습니다. 다시 시도해 주세요.';
@@ -21,6 +22,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif (!namyu_is_admin()) {
         http_response_code(403);
         $error = '관리자 로그인이 필요합니다.';
+    } elseif (($_POST['action'] ?? '') === 'reset-design') {
+        $defaults = require dirname(__DIR__, 2) . '/config/site.php';
+        $next = $site;
+        $next['theme'] = $defaults['theme'];
+        if (namyu_save_site_config($next)) {
+            namyu_audit('site.update', 'settings', 'site', '기본 색상 초기화');
+            namyu_redirect('/admin?reset=1');
+        }
+        $error = '설정을 초기화하지 못했습니다.';
     } elseif (($_POST['action'] ?? '') === 'save-design') {
         $next = $site;
         $next['name'] = mb_substr(trim((string) ($_POST['name'] ?? '')), 0, 40);
@@ -36,6 +46,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = '공개 주소는 https://로 시작하는 주소를 입력해 주세요.';
         }
         $next['publicUrl'] = $publicUrl;
+        $bgmUrl = trim((string) ($_POST['bgmUrl'] ?? ''));
+        if ($bgmUrl !== '' && namyu_youtube_id($bgmUrl) === null) {
+            $error = '올바른 YouTube 영상 링크를 입력해 주세요.';
+        }
+        $next['bgmUrl'] = $bgmUrl;
         foreach (['background', 'surface', 'text', 'muted', 'primary', 'primaryText', 'border'] as $key) {
             $next['theme'][$key] = namyu_color(
                 $_POST[$key] ?? '',
@@ -90,7 +105,7 @@ if (namyu_is_admin()) {
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>관리자 · <?= $escape($site['name'] ?? 'NAMYU') ?></title>
         <link rel="stylesheet" href="/assets/css/core/base.css?v=20261015-3" />
-        <link rel="stylesheet" href="/assets/css/admin/admin.css?v=20261014-21" />
+        <link rel="stylesheet" href="/assets/css/admin/admin.css?v=20261026-1" />
     </head>
     <body class="admin-page">
         <?php if (!namyu_is_admin()): ?>
@@ -150,6 +165,9 @@ if (namyu_is_admin()) {
                 </header>
                 <?php if ($success): ?>
                 <div class="admin-alert success">설정을 저장했습니다.</div>
+                <?php endif; ?>
+                <?php if ($resetDone): ?>
+                <div class="admin-alert success">색상을 기본값으로 되돌렸습니다.</div>
                 <?php endif; ?>
                 <?php if ($error !== ''): ?>
                 <div class="admin-alert error"><?= $escape($error) ?></div>
@@ -215,6 +233,11 @@ if (namyu_is_admin()) {
                                 ) ?>">
                             </label>
                             <label class="full">
+                                배경 BGM (YouTube 링크)
+                                <input name="bgmUrl" type="url" maxlength="2048" placeholder="https://www.youtube.com/watch?v=..." value="<?= $escape($site['bgmUrl'] ?? '') ?>" />
+                                <small>비워 두면 사용하지 않습니다. 방문자가 BGM 켜기를 누르면 사이트 안에서 페이지를 이동해도 재생이 이어집니다.</small>
+                            </label>
+                            <label class="full">
                                 안내 문구
                                 <textarea name="notice" maxlength="300" rows="3"><?= $escape(
                                     $site['notice'] ?? '',
@@ -249,8 +272,15 @@ if (namyu_is_admin()) {
                     </section>
                     <div class="save-bar">
                         <span>공개 화면에 바로 적용됩니다.</span>
-                        <button type="submit">변경사항 저장</button>
+                        <div class="save-bar-actions">
+                            <button type="submit" class="is-reset" form="reset-design-form" data-confirm="색상을 기본값으로 되돌릴까요? 사이트 이름·소개 문구 등은 그대로 유지됩니다.">기본 색상으로 초기화</button>
+                            <button type="submit">변경사항 저장</button>
+                        </div>
                     </div>
+                </form>
+                <form id="reset-design-form" method="post" hidden>
+                    <input type="hidden" name="csrf_token" value="<?= $escape(namyu_csrf_token()) ?>" />
+                    <input type="hidden" name="action" value="reset-design" />
                 </form>
             </main>
         </div>

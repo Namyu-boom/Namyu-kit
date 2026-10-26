@@ -22,6 +22,24 @@ if ($block['runtimeCollection'] === 'shortcuts') {
     echo '</nav>';
     return;
 }
+if ($block['runtimeCollection'] === 'login') {
+    ?>
+<form class="home-login-form" method="post" action="/login">
+    <input type="hidden" name="csrf_token" value="<?= $escape(namyu_csrf_token()) ?>" />
+    <input type="hidden" name="next" value="/home" />
+    <strong>로그인</strong>
+    <input type="text" name="identifier" placeholder="아이디 또는 이메일" aria-label="아이디 또는 이메일" autocomplete="username" required />
+    <input type="password" name="password" placeholder="비밀번호" aria-label="비밀번호" autocomplete="current-password" required />
+    <label><input type="checkbox" name="remember" value="1" /> 로그인 상태 유지</label>
+    <button type="submit">로그인</button>
+    <nav>
+        <a href="/register">회원가입</a>
+        <a href="/forgot-password">비밀번호 찾기</a>
+    </nav>
+</form>
+<?php
+    return;
+}
 $isCharacters = $block['runtimeCollection'] === 'characters';
 $rows = $isCharacters ? $templateCharacters : $templatePosts;
 $isGallery = $isCharacters || ($templateBoard['displayType'] ?? '') === 'gallery';

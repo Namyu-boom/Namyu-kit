@@ -253,7 +253,7 @@ foreach ($destinations as $href => $d) {
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>메뉴 관리 · NAMYU KIT</title>
         <link rel="stylesheet" href="/assets/css/core/base.css?v=20261015-3" />
-        <link rel="stylesheet" href="/assets/css/admin/admin.css?v=20261014-21" />
+        <link rel="stylesheet" href="/assets/css/admin/admin.css?v=20261026-1" />
         <link rel="stylesheet" href="/assets/css/admin/admin-menus.css?v=20261014-1" />
         <script src="/assets/js/admin/admin-menus.js?v=20261014-1" defer></script>
     </head>

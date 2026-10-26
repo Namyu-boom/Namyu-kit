@@ -157,7 +157,7 @@ $characters = $id === 0 && $mode !== "apply" ? namyu_characters(false, $q) : [];
                 <h2>스킬</h2>
                 <?php if ($character['status'] === 'approved'): ?><p>승인된 프로필과 스킬은 수정할 수 없습니다. 정정은 관리자에게 요청해 주세요.</p><?php endif; ?>
                 <?php foreach (namyu_character_skills((int) $character['id']) as $skill): ?>
-                <p><?= $escape($skill['name']) ?> · 마력 <?= (int) $skill['manaCost'] ?> · <?= $escape($skill['formula']) ?></p>
+                <p><?= $escape($skill['name']) ?> · 마력 <?= (int) $skill['manaCost'] ?> / 체력 <?= (int) ($skill['healthCost'] ?? 0) ?> · <?= $escape($skill['formula']) ?></p>
                 <?php endforeach; ?>
                 <?php if ($user && (int) $character['ownerId'] === (int) $user['id'] && $character['status'] === 'pending'): ?>
                 <?php if ($error !== ''): ?><p role="alert"><?= $escape($error) ?></p><?php endif; ?>

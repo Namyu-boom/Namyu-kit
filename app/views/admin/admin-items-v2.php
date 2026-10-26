@@ -63,7 +63,7 @@ $items =
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>아이템 관리</title>
         <link rel="stylesheet" href="/assets/css/core/base.css?v=20261015-3" />
-        <link rel="stylesheet" href="/assets/css/admin/admin.css?v=20261014-21" />
+        <link rel="stylesheet" href="/assets/css/admin/admin.css?v=20261026-1" />
         <link rel="stylesheet" href="/assets/css/admin/admin-board-pages.css" />
     </head>
     <body class="admin-page">
@@ -156,6 +156,9 @@ $items =
                     <label><?= $escape($label) ?><select name="<?= $escape($field) ?>"><option value="1" <?= ($item[$field] ?? ($field==='can_sell'?0:1)) ? 'selected' : '' ?>>허용</option><option value="0" <?= !($item[$field] ?? ($field==='can_sell'?0:1)) ? 'selected' : '' ?>>허용 안 함</option></select></label>
                     <?php endforeach; ?>
                     <label>사용 효과<select name="can_use"><option value="0" <?= empty($item['can_use'])?'selected':'' ?>>사용 불가</option><option value="1" <?= !empty($item['can_use'])?'selected':'' ?>>사용 시 1개 소모</option></select></label>
+                    <label>영구 증가 스탯<select name="stat_key"><option value="">없음</option><?php foreach(namyu_character_stats() as $stat): ?><option value="<?= $escape($stat['key']) ?>" <?= ($item['stat_key']??'')===$stat['key']?'selected':'' ?>><?= $escape($stat['label']) ?></option><?php endforeach; ?></select></label>
+                    <label>스탯 증가량 (개당)<input type="number" name="stat_effect" min="0" max="10000" value="<?= (int)($item['stat_effect']??0) ?>"></label>
+                    <p>지정한 스탯을 영구 증가시킵니다. 스탯의 최대치를 넘지 않습니다.</p>
                     <label>체력 증감량<input type="number" name="hp_effect" min="-10000" max="10000" value="<?= (int)($item['hp_effect']??0) ?>"></label>
                     <label>마력 증감량<input type="number" name="mp_effect" min="-10000" max="10000" value="<?= (int)($item['mp_effect']??0) ?>"></label>
                     <p>양수는 회복, 음수는 감소입니다. 현재 수치는 0~캐릭터 최대치로 제한합니다. 전투 중 사용은 한 턴을 소모합니다.</p>
