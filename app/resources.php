@@ -153,10 +153,11 @@ function namyu_consume_entry(int $character): bool
     if (namyu_entry_blocker($character) !== null) {
         return false;
     }
+    $max = namyu_daily_rules()["staminaMax"];
     $stmt = namyu_db()->prepare(
-        "UPDATE character_resources SET stamina=stamina-1 WHERE character_id=? AND stamina>=1",
+        "UPDATE character_resources SET stamina=LEAST(stamina,?)-1 WHERE character_id=? AND LEAST(stamina,?)>=1",
     );
-    $stmt->execute([$character]);
+    $stmt->execute([$max, $character, $max]);
     return $stmt->rowCount() === 1;
 }
 
@@ -339,6 +340,9 @@ function namyu_use_inventory_item(
         $stmt->execute([$character, $user]);
         if (!$stmt->fetchColumn()) {
             throw new RuntimeException("소유 캐릭터를 확인해 주세요.");
+        }
+        if (namyu_party_busy_character($character)) {
+            throw new RuntimeException("파티 출정 중인 캐릭터는 출정이 끝난 뒤 아이템을 사용해 주세요.");
         }
         $battle = namyu_adventure_state($user)["battle"] ?? [];
         if (

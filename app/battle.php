@@ -100,10 +100,6 @@ function namyu_solo_battle_turn(array &$battle, string $action, string $id, int 
     $passive = $battle["gear"]["passive"] ?? [];
     $battle["turn"]++;
     $turnNumber = $battle["turn"];
-    if ($action === "flee") {
-        $battle["status"] = "fled";
-        return "전투에서 도주했습니다.";
-    }
     if ($action === "abandon") {
         // 전투를 끝내지 않고 나가면 체력을 잃는다.
         $penalty = namyu_exit_penalty((int) $battle["stats"]["hp"], $rules);
@@ -124,6 +120,8 @@ function namyu_solo_battle_turn(array &$battle, string $action, string $id, int 
         if ($battle["hp"] <= (int) ($skill["healthCost"] ?? 0)) {
             throw new RuntimeException("체력이 부족합니다.");
         }
+        $battle["hp"] -= (int) ($skill["healthCost"] ?? 0);
+        $battle["mp"] -= $skill["manaCost"];
     }
     $pickTarget = static function () use (&$battle, $target): ?int {
         if (($battle["enemies"][$target]["hp"] ?? 0) > 0) {
@@ -207,7 +205,7 @@ function namyu_solo_battle_turn(array &$battle, string $action, string $id, int 
         }
         $forceCrit = !empty($battle["buffs"]["sureCrit"]);
         $hit = $strike($base, $enemy["defense"], $evasion, $playerCritRate, $playerCritMultiplier, $minimumOne, $forceCrit);
-        if ($forceCrit && !$hit["missed"]) {
+        if ($forceCrit && $hit["crit"]) {
             unset($battle["buffs"]["sureCrit"]);
         }
         $enemy["hp"] = max(0, $enemy["hp"] - $hit["damage"]);
@@ -224,7 +222,13 @@ function namyu_solo_battle_turn(array &$battle, string $action, string $id, int 
             }
             if ($action === "item") {
                 $effect = namyu_consume_resource_item($user, $character, (int) $id, 1, $battle, $battle["stats"]);
-                $battle["stats"] = $effect["stats"] ?? $battle["stats"];
+                if (isset($effect["stats"])) {
+                    // 아이템이 스탯을 다시 계산하면 장착 패시브 보너스를 다시 더한다.
+                    foreach (["attack", "defense", "agility"] as $field) {
+                        $effect["stats"][$field] = (int) ($effect["stats"][$field] ?? 0) + (int) round($passive[$field] ?? 0);
+                    }
+                    $battle["stats"] = $effect["stats"];
+                }
                 $battle["values"] = $effect["values"] ?? $battle["values"];
                 $battle["hp"] = $effect["hp"];
                 $battle["mp"] = $effect["mp"];
@@ -232,8 +236,6 @@ function namyu_solo_battle_turn(array &$battle, string $action, string $id, int 
             } elseif ($action === "defend") {
                 $lines[] = "방어 태세";
             } elseif ($skill !== null) {
-                $battle["hp"] -= (int) ($skill["healthCost"] ?? 0);
-                $battle["mp"] -= $skill["manaCost"];
                 $rolled = namyu_battle_formula($skill["formula"], $battle["values"] ?? [], $skill["stat"]);
                 if ($skill["effect"] === "heal") {
                     $before = $battle["hp"];
@@ -287,7 +289,8 @@ function namyu_solo_battle_turn(array &$battle, string $action, string $id, int 
     if ($alive === []) {
         $battle["status"] = "won";
         $lines[] = "승리! " . namyu_solo_battle_reward($battle, $user, $character);
-    } elseif ($battle["hp"] === 0) {
+    } elseif ($battle["hp"] <= 0) {
+        $battle["hp"] = 0;
         $battle["status"] = "lost";
         $lines[] = "체력이 0이 되어 전투가 끝났습니다.";
     } elseif ($battle["turn"] >= 100) {

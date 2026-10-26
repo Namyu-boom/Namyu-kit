@@ -17,14 +17,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = '탐색할 캐릭터를 선택해 주세요.';
     } elseif (($blocker = namyu_entry_blocker($exploreCharacter)) !== null) {
         $error = $blocker;
-    } elseif (namyu_run_explore((int) $user['id'], max(0, (int) ($_POST['region_id'] ?? 0)))) {
-        $currentState = namyu_adventure_state((int) $user['id']);
-        if (($currentState['battle']['status'] ?? '') === 'active') {
-            namyu_redirect('/explore?region=' . (int) $_POST['region_id']);
-        }
-        namyu_redirect('/explore?completed=1&region=' . (int) $_POST['region_id']);
     } else {
-        $error = '지역 상태를 확인하거나 3초 뒤 다시 시도해 주세요.';
+        try {
+            $explored = namyu_run_explore((int) $user['id'], max(0, (int) ($_POST['region_id'] ?? 0)));
+        } catch (RuntimeException $exception) {
+            $explored = false;
+            $error = $exception->getMessage();
+        }
+        if ($explored) {
+            $currentState = namyu_adventure_state((int) $user['id']);
+            if (($currentState['battle']['status'] ?? '') === 'active') {
+                namyu_redirect('/explore?region=' . (int) $_POST['region_id']);
+            }
+            namyu_redirect('/explore?completed=1&region=' . (int) $_POST['region_id']);
+        }
+        if ($error === '') {
+            $error = '탐색하지 못했습니다. 잠시 뒤 다시 시도해 주세요.';
+        }
     }
 }
 $regions = namyu_explore_regions(false);
@@ -48,10 +57,7 @@ $lastMessageId = 0;
 foreach ($messages as $m) {
     $lastMessageId = max($lastMessageId, (int) $m['id']);
 }
-$regionHasOutcomes = static fn(int $id): bool => (bool) array_filter(
-    $config['outcomes'] ?? [],
-    static fn($entry) => (int) $entry['region'] === $id,
-);
+$regionHasOutcomes = static fn(int $id): bool => namyu_region_explorable($config, $id);
 ?>
 <!doctype html>
 <html lang="ko">
@@ -170,7 +176,7 @@ $regionHasOutcomes = static fn(int $id): bool => (bool) array_filter(
             <?php $mapRegions = $regions; require __DIR__ . '/adventure-map.php'; ?>
             <?php $chapterOf = static fn(array $region): string => namyu_region_rules($config, (int) $region['id'])['chapter']; usort($regions, static fn(array $a, array $b): int => ($chapterOf($a) === '') <=> ($chapterOf($b) === '') ?: strnatcmp($chapterOf($a), $chapterOf($b))); ?>
             <div class="public-gallery-list">
-                <?php foreach ($regions as $region): $hasOutcomes = $regionHasOutcomes((int) $region['id']) || namyu_region_rules($config, (int) $region['id'])['battleRate'] !== null; $chapter = $chapterOf($region); ?>
+                <?php foreach ($regions as $region): $hasOutcomes = $regionHasOutcomes((int) $region['id']); $chapter = $chapterOf($region); ?>
                 <article id="explore-region-<?= (int) $region['id'] ?>">
                     <?php if (($region['imagePath'] ?? '') !== ''): ?>
                     <img src="<?= $escape($region['imagePath']) ?>" alt="" />

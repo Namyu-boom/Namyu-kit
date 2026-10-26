@@ -243,6 +243,11 @@ function namyu_party_transaction(int $party, callable $change): mixed
     }
 }
 
+function namyu_party_bump(int $party): void
+{
+    namyu_db()->prepare("UPDATE adventure_parties SET revision=revision+1 WHERE id=?")->execute([$party]);
+}
+
 function namyu_party_idle_state(): array
 {
     return ["phase" => "idle"];
@@ -261,6 +266,12 @@ function namyu_party_name(array $members, int $character): string
 // 마감된 라운드 정산·제안 판정. 자리 비운 참가자는 관리자가 직접 출정에서 제외한다.
 function namyu_party_tick(array &$state, array $members): void
 {
+    $memberIds = array_column($members, "characterId");
+    foreach (array_merge($state["participants"] ?? [], $state["ready"] ?? []) as $character) {
+        if (!in_array($character, $memberIds, true) && ($state["phase"] ?? "idle") !== "idle") {
+            namyu_party_remove_participant($state, $members, (int) $character, " 파티에서 빠졌습니다.");
+        }
+    }
     if (($state["phase"] ?? "idle") === "exploring" && isset($state["proposal"])) {
         namyu_party_settle_proposal($state, $members);
     }
@@ -312,8 +323,8 @@ function namyu_party_remove_participant(array &$state, array $members, int $char
             namyu_party_settle_proposal($state, $members);
         }
     }
-    if ($phase === "battle") {
-        namyu_party_finish_if_over($state);
+    if ($phase === "battle" && !namyu_party_finish_if_over($state)) {
+        namyu_party_tick($state, $members);
     }
 }
 
@@ -382,9 +393,21 @@ function namyu_party_resolve_round(array &$state, array $members): void
                 $lines[] = $name . " 스킬을 쓸 수 없어 방어했습니다.";
                 $action = "defend";
             } else {
+                try {
+                    $rolled = namyu_battle_formula($skill["formula"], $actor["values"] ?? [], $skill["stat"]);
+                } catch (RuntimeException $error) {
+                    if ($error instanceof PDOException) {
+                        throw $error;
+                    }
+                    $rolled = null;
+                }
+            }
+            if ($action === "skill" && $rolled === null) {
+                $lines[] = $name . " " . $skill["name"] . " 스킬 설정 오류로 방어했습니다.";
+                $action = "defend";
+            } elseif ($action === "skill") {
                 $actor["hp"] -= (int) ($skill["healthCost"] ?? 0);
                 $actor["mp"] -= $skill["manaCost"];
-                $rolled = namyu_battle_formula($skill["formula"], $actor["values"] ?? [], $skill["stat"]);
                 if ($skill["effect"] === "heal") {
                     $before = $actor["hp"];
                     $actor["hp"] = min($actor["stats"]["hp"], $actor["hp"] + $rolled);
@@ -412,6 +435,9 @@ function namyu_party_resolve_round(array &$state, array $members): void
                 $actor["mp"] = $effect["mp"];
                 $lines[] = $name . " · " . $effect["message"];
             } catch (RuntimeException $error) {
+                if ($error instanceof PDOException) {
+                    throw $error;
+                }
                 $lines[] = $name . " 아이템 사용 실패(" . $error->getMessage() . ") · 방어했습니다.";
                 $action = "defend";
             }
@@ -454,7 +480,9 @@ function namyu_party_resolve_round(array &$state, array $members): void
         }
     }
     foreach ($battle["actors"] as $character => $actor) {
-        namyu_store_character_resources((int) $character, $actor["hp"], $actor["mp"], $actor["stats"]);
+        if (in_array((int) $character, $state["participants"] ?? [], true) && in_array($actor["status"], ["alive", "ko", "fled"], true)) {
+            namyu_store_character_resources((int) $character, $actor["hp"], $actor["mp"], $actor["stats"]);
+        }
     }
     $state["_logs"][] = $battle["round"] . "라운드 · " . implode(" / ", $lines);
     unset($battle);
@@ -650,11 +678,20 @@ function namyu_party_settle_proposal(array &$state, array $members): void
                 return;
             }
             // 탐색·조사는 1턴. 마지막 턴에 전투가 나면 전투가 끝난 뒤 귀환한다.
+            $snapshot = $state;
             $state["turnsLeft"] = (int) ($state["turnsLeft"] ?? 1) - 1;
-            if ($proposal["kind"] === "explore") {
-                namyu_party_explore($state, $members);
-            } else {
-                namyu_party_investigate($state, $members, $proposal["target"]);
+            try {
+                if ($proposal["kind"] === "explore") {
+                    namyu_party_explore($state, $members);
+                } else {
+                    namyu_party_investigate($state, $members, $proposal["target"]);
+                }
+            } catch (RuntimeException $error) {
+                // 반쯤 바뀐 상태를 버리고 턴도 돌려준다(로그는 유지).
+                $logs = $state["_logs"] ?? [];
+                $state = $snapshot;
+                $state["_logs"] = $logs;
+                throw $error;
             }
             if ($state["phase"] === "exploring" && $state["turnsLeft"] <= 0) {
                 namyu_party_finish_run($state, "모든 턴을 사용해 귀환합니다. 출정 종료.");
@@ -807,8 +844,12 @@ function namyu_party_action(int $user, int $party, string $action, array $input)
                 return;
             }
             $entered = [];
+            $owners = array_column($members, "userId", "characterId");
             foreach (array_unique($state["ready"]) as $character) {
-                if (namyu_consume_entry($character)) {
+                $personal = namyu_adventure_state((int) ($owners[$character] ?? 0))["battle"] ?? [];
+                if (($personal["status"] ?? "") === "active" && (int) ($personal["character"] ?? 0) === $character) {
+                    $state["_logs"][] = namyu_party_name($members, $character) . " · 개인 전투 중이라 이번 출정에서 빠집니다.";
+                } elseif (namyu_consume_entry($character)) {
                     $entered[] = $character;
                 } else {
                     $state["_logs"][] = namyu_party_name($members, $character) . " · 기력이 부족해 이번 출정에서 빠집니다.";
@@ -1085,6 +1126,7 @@ function namyu_party_add_member(int $party, int $character, int $max): void
         throw new RuntimeException("이미 파티에 소속된 캐릭터이거나, 같은 회원의 캐릭터가 이 파티에 있습니다.");
     }
     $db->prepare("INSERT INTO adventure_party_members(party_id,character_id,user_id) VALUES (?,?,?)")->execute([$party, $character, $owner]);
+    namyu_party_bump($party);
 }
 
 // 출정 중 멤버가 빠지면 진행 상태에서도 정리한다.
@@ -1096,6 +1138,7 @@ function namyu_party_remove_member(int $party, int $character): void
         }
         namyu_db()->prepare("DELETE FROM adventure_party_members WHERE party_id=? AND character_id=?")->execute([$party, $character]);
     });
+    namyu_party_bump($party);
 }
 
 function namyu_party_create(string $name, string $kind, int $max, ?int $createdBy): int
@@ -1130,13 +1173,13 @@ function namyu_party_admin_action(array $input): void
         if ($name === "" || mb_strlen($name) > 60) {
             throw new RuntimeException("파티 이름은 1~60자로 입력해 주세요.");
         }
-        namyu_db()->prepare("UPDATE adventure_parties SET name=?,max_members=? WHERE id=?")->execute([$name, max(2, min(8, (int) ($input["max_members"] ?? 4))), $party]);
+        namyu_db()->prepare("UPDATE adventure_parties SET name=?,max_members=?,revision=revision+1 WHERE id=?")->execute([$name, max(2, min(8, (int) ($input["max_members"] ?? 4))), $party]);
     } elseif ($action === "party_member_add") {
         namyu_party_add_member($party, $character, (int) $max);
     } elseif ($action === "party_member_remove") {
         namyu_party_remove_member($party, $character);
     } elseif ($action === "party_leader") {
-        namyu_db()->prepare("UPDATE adventure_parties p JOIN adventure_party_members m ON m.party_id=p.id AND m.character_id=? SET p.leader_character_id=m.character_id WHERE p.id=?")->execute([$character, $party]);
+        namyu_db()->prepare("UPDATE adventure_parties p JOIN adventure_party_members m ON m.party_id=p.id AND m.character_id=? SET p.leader_character_id=m.character_id,p.revision=p.revision+1 WHERE p.id=?")->execute([$character, $party]);
     } elseif ($action === "party_run_remove") {
         namyu_party_transaction($party, static function (array &$state, array $row, array $members) use ($character): void {
             if (!in_array($character, array_merge($state["participants"] ?? [], $state["ready"] ?? []), true)) {

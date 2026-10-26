@@ -1537,14 +1537,19 @@ function namyu_run_explore(int $userId, int $regionId): bool
     $db = namyu_db();
     $db->beginTransaction();
     try {
+        $db->prepare('SELECT id FROM users WHERE id=? FOR UPDATE')->execute([$userId]);
         if (!namyu_activity_ready($userId, 'explore')) {
-            $db->rollBack();
-            return false;
+            throw new RuntimeException('잠시 뒤(3초) 다시 탐색해 주세요.');
         }
         $character = namyu_inventory_character($userId);
-        if ($character === null || !namyu_consume_entry($character)) {
-            $db->rollBack();
-            return false;
+        if ($character === null) {
+            throw new RuntimeException('탐색할 승인 캐릭터가 없습니다.');
+        }
+        if (namyu_party_busy_character($character)) {
+            throw new RuntimeException('파티 출정 중인 캐릭터는 혼자 탐색할 수 없습니다.');
+        }
+        if (!namyu_consume_entry($character)) {
+            throw new RuntimeException('기력이 없습니다. 내일 다시 회복됩니다.');
         }
         foreach (namyu_explore_regions(false) as $region) {
             if ((int) $region['id'] === $regionId) {
@@ -1554,15 +1559,17 @@ function namyu_run_explore(int $userId, int $regionId): bool
                     $db->prepare('INSERT INTO explore_logs(user_id,region_id,reward_item_id,reward_quantity) VALUES (?,?,?,?)')->execute([$userId,$regionId,$randomResult['rewardItem']?:null,$randomResult['rewardItem']>0?$randomResult['rewardQuantity']:0]);
                     $db->commit();return true;
                 }
-                $db->rollBack();
-                return false;
+                throw new RuntimeException('이 지역에서는 아직 탐색할 수 없습니다.');
             }
         }
-        $db->rollBack();
-        return false;
-    } catch (Throwable) {
+        throw new RuntimeException('공개된 지역이 아닙니다.');
+    } catch (Throwable $error) {
         if ($db->inTransaction()) {
             $db->rollBack();
+        }
+        // 안내할 수 있는 실패는 그대로 알리고, DB 오류 등은 숨긴다.
+        if ($error instanceof RuntimeException && !$error instanceof PDOException) {
+            throw $error;
         }
         return false;
     }

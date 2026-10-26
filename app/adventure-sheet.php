@@ -25,7 +25,10 @@ function namyu_adventure_sheet_rows(bool $sample = false): array
     $config = namyu_adventure_config();
     $regions = array_column(namyu_explore_regions(true), "name", "id");
     $items = array_column(namyu_items(), "name", "id");
-    $monster = static fn(string $id): string => (string) ($config["monsters"][$id]["name"] ?? "");
+    // 몬스터 무리는 "무리:이름"으로 내보낸다.
+    $monster = static fn(string $id): string => str_starts_with($id, "group:")
+        ? (isset($config["groups"][substr($id, 6)]) ? "무리:" . $config["groups"][substr($id, 6)]["name"] : "")
+        : (string) ($config["monsters"][$id]["name"] ?? "");
     $rows = [];
     foreach ($regions as $id => $name) {
         $rules = namyu_region_rules($config, (int) $id);
@@ -53,7 +56,7 @@ function namyu_adventure_sheet_send(bool $sample): void
     fputcsv($out, NAMYU_SHEET_COLUMNS, ",", '"', "");
     foreach (namyu_adventure_sheet_rows($sample) as $row) {
         // 엑셀이 수식으로 해석하지 않도록 =,+,-,@ 로 시작하는 글은 작은따옴표를 붙인다.
-        fputcsv($out, array_map(static fn($cell): string => preg_match('/^[=+\-@]/', (string) $cell) && !is_numeric($cell) ? "'" . $cell : (string) $cell, $row), ",", '"', "");
+        fputcsv($out, array_map(static fn($cell): string => preg_match('/^[=+\-@\t\r]/', (string) $cell) && !is_numeric($cell) ? "'" . $cell : (string) $cell, $row), ",", '"', "");
     }
     fclose($out);
     exit();
@@ -96,7 +99,8 @@ function namyu_adventure_sheet_import(string $path): array
     }
     $records = [];
     foreach ($rows as $number => $row) {
-        $cell = static fn(string $column): string => ltrim($row[$index[$column] ?? -1] ?? "", "'");
+        // 내보낼 때 수식 방지로 붙인 작은따옴표만 뗀다.
+        $cell = static fn(string $column): string => preg_replace("/^'(?=[=+\-@\t\r])/", "", $row[$index[$column] ?? -1] ?? "");
         if (implode("", $row) === "") {
             continue;
         }
@@ -141,7 +145,11 @@ function namyu_adventure_sheet_import(string $path): array
 function namyu_adventure_sheet_apply(string $kind, callable $cell): void
 {
     $regionName = $cell("지역");
-    $regions = array_column(namyu_explore_regions(true), "id", "name");
+    $regionList = namyu_explore_regions(true);
+    if ($regionName !== "" && count(array_keys(array_column($regionList, "name"), $regionName, true)) > 1) {
+        throw new RuntimeException("'" . $regionName . "' 이름의 지역이 여러 개 있습니다. 지역 이름을 서로 다르게 바꿔 주세요.");
+    }
+    $regions = array_column($regionList, "id", "name");
     if ($kind === "지역") {
         if ($regionName === "") {
             throw new RuntimeException("지역 이름을 입력해 주세요.");
@@ -194,21 +202,33 @@ function namyu_adventure_sheet_apply(string $kind, callable $cell): void
         }
         $input[$field] = (int) $value;
     }
+    // 이름으로 id를 찾는다. 같은 이름이 둘 이상이면 어느 쪽인지 알 수 없으므로 오류.
+    $findByName = static function (array $names, string $name, string $label): string {
+        $ids = array_keys($names, $name, true);
+        if ($ids === []) {
+            throw new RuntimeException("'" . $name . "' " . $label . "이(가) 없습니다.");
+        }
+        if (count($ids) > 1) {
+            throw new RuntimeException("'" . $name . "' 이름의 " . $label . "이(가) " . count($ids) . "개 있습니다. 이름을 서로 다르게 바꿔 주세요.");
+        }
+        return (string) $ids[0];
+    };
     $itemName = $cell("보상아이템");
     if ($itemName !== "") {
-        $itemId = array_search($itemName, array_column(namyu_items(), "name", "id"), true);
-        if ($itemId === false) {
-            throw new RuntimeException("'" . $itemName . "' 아이템이 없습니다.");
-        }
-        $input["rewardItem"] = (int) $itemId;
+        $input["rewardItem"] = (int) $findByName(array_column(namyu_items(), "name", "id"), $itemName, "아이템");
     }
     $monsterName = $cell("몬스터");
     if ($monsterName !== "") {
-        $monsterId = array_search($monsterName, array_column(array_map(static fn($m, $id) => ["id" => $id, "name" => $m["name"]], $config["monsters"] ?? [], array_keys($config["monsters"] ?? [])), "name", "id"), true);
-        if ($monsterId === false) {
-            throw new RuntimeException("'" . $monsterName . "' 몬스터가 없습니다.");
+        if (str_starts_with($monsterName, "무리:")) {
+            if ($configKind !== "outcomes") {
+                throw new RuntimeException("조사 지점 실패 몬스터에는 무리를 쓸 수 없습니다.");
+            }
+            $groupNames = array_map(static fn(array $group): string => (string) $group["name"], $config["groups"] ?? []);
+            $input["monster"] = "group:" . $findByName($groupNames, mb_substr($monsterName, 3), "몬스터 무리");
+        } else {
+            $monsterNames = array_map(static fn(array $monster): string => (string) $monster["name"], $config["monsters"] ?? []);
+            $input[$configKind === "outcomes" ? "monster" : "failMonster"] = $findByName($monsterNames, $monsterName, "몬스터");
         }
-        $input[$configKind === "outcomes" ? "monster" : "failMonster"] = (string) $monsterId;
     }
     if ($configKind === "clues") {
         $input["failText"] = $cell("실패문구");

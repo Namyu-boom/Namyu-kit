@@ -88,18 +88,9 @@ function namyu_set_primary_character(int $user, int $character): void
     namyu_db()->prepare("UPDATE users SET primary_character_id=? WHERE id=?")->execute([$character, $user]);
 }
 
-// 행동하는 캐릭터는 항상 대표 캐릭터. 폼이 character_id를 보내면 소유 여부만 확인한다.
+// 행동하는 캐릭터는 항상 대표 캐릭터. 폼이 보낸 character_id는 쓰지 않는다.
 function namyu_inventory_character(int $user): ?int
 {
-    if (isset($_POST["character_id"]) && (int) $_POST["character_id"] > 0) {
-        $selected = (int) $_POST["character_id"];
-        foreach (namyu_owned_characters($user) as $character) {
-            if ((int) $character["id"] === $selected) {
-                return $selected;
-            }
-        }
-        throw new RuntimeException("소유한 승인 캐릭터를 선택해 주세요.");
-    }
     return namyu_primary_character($user);
 }
 

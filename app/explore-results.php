@@ -124,6 +124,36 @@ function namyu_region_rules(array $config, int $region): array
     ];
 }
 
+// 지역에서 실제로 만날 수 있는 몬스터·무리 id 목록. 삭제된 몬스터만 남은 무리는 뺀다.
+function namyu_region_encounters(array $config, int $region, bool $allowGroups): array
+{
+    $list = [];
+    foreach ($config["monsters"] ?? [] as $id => $monster) {
+        if (in_array($region, $monster["regions"] ?? [], true)) {
+            $list[] = (string) $id;
+        }
+    }
+    if ($allowGroups) {
+        foreach ($config["groups"] ?? [] as $id => $group) {
+            if (in_array($region, $group["regions"] ?? [], true) && namyu_encounter($config, "group:" . $id) !== null) {
+                $list[] = "group:" . $id;
+            }
+        }
+    }
+    return $list;
+}
+
+// 탐색할 수 있는 지역인지: 탐색 결과가 있거나, 전투 확률이 있고 만날 몬스터가 있어야 한다.
+function namyu_region_explorable(array $config, int $region): bool
+{
+    foreach ($config["outcomes"] ?? [] as $entry) {
+        if ((int) $entry["region"] === $region) {
+            return true;
+        }
+    }
+    return (int) namyu_region_rules($config, $region)["battleRate"] > 0 && namyu_region_encounters($config, $region, true) !== [];
+}
+
 // 탐색 1회 결과를 뽑는다. $checkOnly면 뽑을 수 있는지만 확인한다.
 function namyu_explore_pick(array $config, int $region, bool $checkOnly = false, bool $allowGroups = false): array
 {
@@ -138,17 +168,7 @@ function namyu_explore_pick(array $config, int $region, bool $checkOnly = false,
         }
         return $checkOnly ? [] : namyu_select_explore_result($outcomes);
     }
-    $monsters = array_keys(array_filter(
-        $config["monsters"] ?? [],
-        static fn(array $monster): bool => in_array($region, $monster["regions"] ?? [], true),
-    ));
-    if ($allowGroups) {
-        foreach ($config["groups"] ?? [] as $id => $group) {
-            if (in_array($region, $group["regions"] ?? [], true)) {
-                $monsters[] = "group:" . $id;
-            }
-        }
-    }
+    $monsters = namyu_region_encounters($config, $region, $allowGroups);
     if ($checkOnly) {
         return [];
     }
@@ -157,7 +177,7 @@ function namyu_explore_pick(array $config, int $region, bool $checkOnly = false,
         return [
             "region" => $region,
             "name" => "몬스터 조우",
-            "text" => (namyu_encounter($config, (string) $monster)["name"] ?? "몬스터") . "이(가) 나타났다!",
+            "text" => (namyu_encounter($config, $monster)["name"] ?? "몬스터") . "이(가) 나타났다!",
             "weight" => 1,
             "monster" => $monster,
             "reward" => 0,

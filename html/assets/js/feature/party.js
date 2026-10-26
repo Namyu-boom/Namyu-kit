@@ -89,7 +89,12 @@
                 credentials: 'same-origin',
             });
             if (response.status === 200) apply(await response.json());
-            else if (response.status !== 204) {
+            else if (response.status === 403 || response.status === 404) {
+                // 파티에서 빠졌거나 파티가 없어지면 폴링을 멈춘다.
+                const data = await response.json().catch(() => ({}));
+                say((data.error || '이 파티를 볼 수 없습니다.') + ' 새로고침해 주세요.', true);
+                return;
+            } else if (response.status !== 204) {
                 const data = await response.json().catch(() => ({}));
                 say(data.error || '연결이 불안정합니다. 다시 시도하는 중…', true);
             }
@@ -106,6 +111,8 @@
     }
 
     function apply(data) {
+        // 먼저 보낸 폴링이 늦게 도착해 더 새 화면을 되돌리지 않게 한다.
+        if (rev >= 0 && data.rev < rev) return;
         const previous = view;
         offset = data.now - Date.now() / 1000;
         rev = data.rev;

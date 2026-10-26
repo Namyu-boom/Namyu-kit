@@ -35,7 +35,7 @@ if ($current !== null) {
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>파티 출정 · <?= $escape($site['name'] ?? 'NAMYU') ?></title>
 <link rel="stylesheet" href="/assets/css/core/base.css?v=20261015-3"><link rel="stylesheet" href="/assets/css/feature/adventure.css?v=20261015-3"><link rel="stylesheet" href="/assets/css/feature/party.css?v=20261026-3">
-<?php if ($current !== null): ?><script src="/assets/js/feature/party.js?v=20261026-4" defer></script><?php endif; ?></head>
+<?php if ($current !== null): ?><script src="/assets/js/feature/party.js?v=20261027-1" defer></script><?php endif; ?></head>
 <body><main class="adventure-shell party-shell">
 <nav><a href="/home">홈</a><a href="/explore">탐색</a><a href="/adventure">조사 · 조합 · 전투</a><a href="/inventory">인벤토리</a></nav>
 <?php if ($error !== ''): ?><p role="alert" class="party-error"><?= $escape($error) ?></p><?php endif; ?>

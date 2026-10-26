@@ -634,7 +634,7 @@ function namyu_adventure_action(
         } elseif (
             in_array(
                 $action,
-                ["attack", "defend", "flee", "skill", "item", "abandon", "gear"],
+                ["attack", "defend", "skill", "item", "abandon", "gear"],
                 true,
             )
         ) {
@@ -655,7 +655,8 @@ function namyu_adventure_action(
             $battle = namyu_battle_normalize($battle);
             $message = namyu_solo_battle_turn($battle, $action, $id, max(0, (int) ($_POST["target"] ?? 0)), $user, $character, $config);
             if ($battle["status"] !== "active") {
-                if ($battle["hp"] === 0) {
+                if ($battle["hp"] <= 0) {
+                    $battle["hp"] = 0;
                     $battle["exitReason"] = "hp_zero";
                     $message .= " 체력 0으로 전투에서 이탈했습니다.";
                 }

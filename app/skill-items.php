@@ -149,17 +149,27 @@ function namyu_skill_owned_entry(int $character, string $entryId): array
 
 function namyu_skill_set_equipped(int $character, string $entryId, bool $equip): string
 {
-    $entry = namyu_skill_owned_entry($character, $entryId);
-    if ($equip) {
-        $equipped = count(array_filter(namyu_character_skill_items($character), static fn(array $item): bool => $item["equipped"]));
-        $slots = namyu_skill_rules()["slots"];
-        if (!$entry["equipped"] && $equipped >= $slots) {
-            throw new RuntimeException("장착 칸(" . $slots . "칸)이 가득 찼습니다. 다른 스킬을 먼저 해제해 주세요.");
+    $db = namyu_db();
+    $db->beginTransaction();
+    try {
+        $db->prepare("SELECT id FROM characters WHERE id=? FOR UPDATE")->execute([$character]);
+        $entry = namyu_skill_owned_entry($character, $entryId);
+        if ($equip) {
+            $equipped = count(array_filter(namyu_character_skill_items($character), static fn(array $item): bool => $item["equipped"]));
+            $slots = namyu_skill_rules()["slots"];
+            if (!$entry["equipped"] && $equipped >= $slots) {
+                throw new RuntimeException("장착 칸(" . $slots . "칸)이 가득 찼습니다. 다른 스킬을 먼저 해제해 주세요.");
+            }
         }
+        $db->prepare("INSERT INTO character_skill_items(character_id,entry_id,level,equipped) VALUES (?,?,0,?) ON DUPLICATE KEY UPDATE equipped=VALUES(equipped)")
+            ->execute([$character, $entryId, $equip ? 1 : 0]);
+        $db->commit();
+    } catch (Throwable $error) {
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+        throw $error;
     }
-    namyu_db()
-        ->prepare("INSERT INTO character_skill_items(character_id,entry_id,level,equipped) VALUES (?,?,0,?) ON DUPLICATE KEY UPDATE equipped=VALUES(equipped)")
-        ->execute([$character, $entryId, $equip ? 1 : 0]);
     return $entry["name"] . ($equip ? " 장착" : " 해제");
 }
 
@@ -180,6 +190,9 @@ function namyu_skill_enhance(int $user, int $character, string $entryId): string
             throw new RuntimeException("최대 강화 단계(" . $maxLevel . ")입니다.");
         }
         $cost = namyu_skill_enhance_cost($entry, $entry["level"]);
+        if ($cost["rate"] < 1) {
+            throw new RuntimeException("성공 확률이 0%라 더 강화할 수 없습니다.");
+        }
         if ($cost["currency"] > 0) {
             namyu_wallet($user);
             $pay = $db->prepare("UPDATE user_wallets SET balance=balance-? WHERE user_id=? AND balance>=?");

@@ -62,7 +62,7 @@ $fields = static function (string $action, string $entry) use ($escape, $charact
     <div class="skill-actions">
         <form method="post"><?php $fields($entry['equipped'] ? 'unequip' : 'equip', $id); ?><button class="<?= $entry['equipped'] ? '' : 'is-primary' ?>"><?= $entry['equipped'] ? '장착 해제' : '장착' ?></button></form>
         <?php if ($entry['level'] < $rules['maxLevel']): ?>
-        <form method="post"><?php $fields('enhance', $id); ?><button>강화 +<?= (int) $entry['level'] + 1 ?></button><small>재화 <?= $cost['currency'] ?><?php if ($cost['material'] > 0 && $cost['materialQuantity'] > 0): ?> · <?= $escape(namyu_item($cost['material'], true)['name'] ?? '재료') ?> ×<?= $cost['materialQuantity'] ?><?php endif; ?> · 성공 <?= $cost['rate'] ?>%</small></form>
+        <form method="post"><?php $fields('enhance', $id); ?><button <?= $cost['rate'] < 1 ? 'disabled' : '' ?>>강화 +<?= (int) $entry['level'] + 1 ?></button><small>재화 <?= $cost['currency'] ?><?php if ($cost['material'] > 0 && $cost['materialQuantity'] > 0): ?> · <?= $escape(namyu_item($cost['material'], true)['name'] ?? '재료') ?> ×<?= $cost['materialQuantity'] ?><?php endif; ?> · 성공 <?= $cost['rate'] ?>%</small></form>
         <?php else: ?><small>최대 강화 단계입니다.</small><?php endif; ?>
     </div>
 </article>
