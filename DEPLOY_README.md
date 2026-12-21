@@ -24,7 +24,7 @@
 
 `.user.ini` 설정은 PHP-FPM/CGI에 적용됩니다. Apache mod_php를 쓰면 같은 값을 서버 PHP 설정에 반영합니다. 코드의 100MB 안내만 믿지 말고 실제 upload_max_filesize·post_max_size·memory_limit을 확인합니다. 서버 한도를 넘는 POST는 413으로 거부합니다. 이미지에는 크기와 디코딩 메모리 제한도 적용됩니다.
 
-jQuery 4.0.0은 외부 CDN 없이 자체 호스팅합니다. 코드 블록에는 별도의 jQuery 인스턴스를 제공하며 부모 페이지와의 격리는 유지합니다. 상세 점검 결과는 [기능 점검 보고서](FUNCTIONAL_AUDIT_2026-10-15.md)를 참고합니다.
+jQuery 4.0.0은 외부 CDN 없이 자체 호스팅합니다. 코드 블록에는 별도의 jQuery 인스턴스를 제공하며 부모 페이지와의 격리는 유지합니다. 출처와 라이선스는 [THIRD_PARTY_README.md](THIRD_PARTY_README.md)를 참고합니다.
 
 이 ZIP에는 로컬 DB 설정, 설치 잠금, 기존 계정·설정 JSON, DB 백업, 업로드 또는 첨부파일이 없습니다. 처음 설치하면 코드에 포함된 기본 설정과 기본 템플릿을 사용합니다. 로컬에서 DB에 저장한 디자인·메뉴·게시글은 자동으로 이전되지 않습니다.
 

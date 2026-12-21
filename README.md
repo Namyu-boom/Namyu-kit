@@ -4,6 +4,10 @@
 
 배포 ZIP은 `python tools/build-release.py`로 생성합니다. 결과는 `dist/namyu-kit-release.zip`이며 로컬 DB 설정·회원 데이터·업로드·개발 도구를 포함하지 않습니다. ZIP 안의 README는 [DEPLOY_README.md](DEPLOY_README.md)를 사용합니다. 외부 자산 출처와 필수 고지는 [THIRD_PARTY_README.md](THIRD_PARTY_README.md), 폰트 폴더의 README와 OFL 원문에서 확인합니다.
 
+## 라이선스
+
+본 프로젝트는 [MIT License](LICENSE)로 배포됩니다. 포함된 외부 폰트·라이브러리의 라이선스는 [THIRD_PARTY_README.md](THIRD_PARTY_README.md)를 따릅니다.
+
 ## 제작 방식 및 유지보수 안내
 
 이 프로젝트는 생성형 AI를 활용한 바이브 코딩(Vibe Coding) 방식으로 제작되었으며, AI가 생성·수정한 코드가 포함되어 있습니다. 테스트로 발견하지 못한 오류나 보안 문제가 남아 있을 수 있습니다.
@@ -66,19 +70,9 @@ php -S 127.0.0.1:8080 -t html html/router.php
 
 ## 검증·문서
 
-최신 전체 기능 점검과 새로 확인한 문제·수정·미검증 범위는 [FUNCTIONAL_AUDIT_2026-10-15.md](FUNCTIONAL_AUDIT_2026-10-15.md)에 기록합니다.
-
-2026-10-14 기준 PHP 83개 문법 검사, 기능 회귀·격리 DB 인증 HTTP 검사, 관리자 21개 화면 Chromium 검사를 통과했습니다. 당시 실제 홈의 페이지 블록 4개와 공통 블록 2개를 편집기와 비교해 상대 좌표·크기, 본문 줄 간격·공백·자동 줄바꿈을 확인했습니다. 카페24 실서버와 전체 기기별 검증은 별도 진행이 필요합니다.
-
-- [최신 CMS 배치·스타일 점검](CMS_LAYOUT_REVIEW_2026-10-14.md)
-- [편집기·캐릭터 설정 점검](EDITOR_CHARACTER_REVIEW_2026-10-14.md)
-- [커뮤니티 기능 점검](COMMUNITY_FUNCTION_REVIEW_2026-10-14.md)
-- [기능 체크리스트](FEATURE_CHECKLIST.md)
-- [세션 인수인계](SESSION_HANDOFF.md)
-- [전체 설계와 현재 구현 구분](plan.md)
 - [카페24 배포 확인 항목](CAFE24_DEPLOYMENT_CHECKLIST.md)
-
-디자인 참고 화면은 `/designs/` 및 `/designs/community-review.html`에서 확인합니다. 해당 시안과 실제 구현 완료 범위는 구분합니다.
+- [배포 안내](DEPLOY_README.md)
+- [외부 자산 출처 및 라이선스](THIRD_PARTY_README.md)
 
 ## 2026-10-15 변경
 
@@ -93,8 +87,6 @@ php -S 127.0.0.1:8080 -t html html/router.php
 DB 백업에는 추가 항목·스탯·낚시 채팅 및 신규 테이블을 포함합니다. 복원 전 DB 사본은 `data/backups`에 저장합니다. `data/uploads`와 `data/attachments`는 별도로 백업합니다. 운영 DB·파일·설치 잠금·백업을 새 코드로 덮어쓰지 않습니다.
 
 외부 폰트 요청을 제거하고 폰트와 라이선스를 `html/assets/fonts`에 포함했습니다. 실제 호스팅에서는 HTTPS를 강제하며 localhost/127.0.0.1/::1 미리보기는 HTTP를 허용합니다. TLS가 프록시에서 종료되는 환경은 서버가 신뢰할 수 있는 HTTPS 상태를 전달하도록 설정해야 합니다.
-
-검증과 후속 운영 확인은 [최신 작업 기록](WORK_LOG_2026-10-15.md)을 참고하세요.
 # 코드 블록과 푸터 편집
 
 게시판 영역의 위치는 **템플릿 편집 → 게시판 목록 / 게시글 상세 / 글쓰기 템플릿 → 게시글 영역**을 선택해 조절합니다. 영역을 끌어서 이동하고 배치 탭에서 좌표·크기·앞뒤 순서를 지정한 뒤 공개하기를 누릅니다. PC와 모바일 배치를 각각 설정할 수 있습니다. 실제 게시판의 검색·본문·댓글·작성 폼과 권한은 유지하며, 긴 내용은 영역 안에서 스크롤됩니다. 기존 문서의 `template-content`도 게시글 영역으로 인식합니다.

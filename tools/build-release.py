@@ -26,8 +26,8 @@ def source_files():
                     continue
                 files.append(rel)
     files.extend(Path(name) for name in (
-        'data/.htaccess', 'data/.gitkeep', 'CAFE24_DEPLOYMENT_CHECKLIST.md',
-        'THIRD_PARTY_README.md', 'DEPLOY_README.md', 'FUNCTIONAL_AUDIT_2026-10-15.md',
+        'data/.htaccess', 'data/.gitkeep', 'LICENSE', 'CAFE24_DEPLOYMENT_CHECKLIST.md',
+        'THIRD_PARTY_README.md', 'DEPLOY_README.md',
     ))
     return sorted(files, key=lambda path: path.as_posix())
 
